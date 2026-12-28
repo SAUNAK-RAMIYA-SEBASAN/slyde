@@ -98,10 +98,15 @@ func (s *Store) Submit(key string, b Best) (isBest bool, previous Best, err erro
 	if s.dir == "" {
 		return isBest, previous, nil
 	}
-	// A file that is there but can't be read must not be written over.
-	// A damaged one is replaced, like damaged settings are.
-	if readErr != nil && !errors.Is(readErr, errDamaged) {
+	// A file that is there but can't be read must not be written over, and neither must a
+	// damaged one that could not be renamed. The next Submit tries again and saves this too.
+	if readErr != nil && (!errors.Is(readErr, errDamaged) || errors.Is(readErr, errStillThere)) {
 		return isBest, previous, fmt.Errorf("save best: %w", readErr)
+	}
+	if s.oddBests != nil {
+		if err := copyAside(filepath.Join(s.dir, bestsName), s.oddBests); err != nil {
+			return isBest, previous, fmt.Errorf("save best: %w", err)
+		}
 	}
 	if err := s.saveBests(key); err != nil {
 		return isBest, previous, fmt.Errorf("save best: %w", err)
@@ -117,25 +122,25 @@ func (s *Store) mergeBests() error {
 	if s.dir == "" {
 		return nil
 	}
+	s.oddBests = nil
 	path := filepath.Join(s.dir, bestsName)
-	b, err := readSmall(path)
-	// Another program can hold the file for a moment on Windows.
-	for i := 0; i < retries && err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errDamaged); i++ {
-		time.Sleep(retryWait)
-		b, err = readSmall(path)
-	}
+	b, err := readPatiently(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	var onDisk map[string]Best
+	var leftOut int
 	if err == nil {
-		onDisk, err = parseBests(b)
+		onDisk, leftOut, err = parseBests(b)
 	}
 	if errors.Is(err, errDamaged) {
 		return setAside(path, err)
 	}
 	if err != nil {
 		return fmt.Errorf("read %s: %w", bestsName, err)
+	}
+	if leftOut > 0 {
+		s.oddBests = b
 	}
 
 	s.bestsMu.Lock()
@@ -152,16 +157,16 @@ func (s *Store) mergeBests() error {
 	return nil
 }
 
-// parseBests reads the file's contents. An entry that makes no sense is left out.
-func parseBests(b []byte) (map[string]Best, error) {
+// parseBests reads the file's contents. Entries that make no sense are left out and counted.
+func parseBests(b []byte) (bests map[string]Best, leftOut int, err error) {
 	if err := checkVersion(b); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var f struct {
 		Bests map[string]json.RawMessage `json:"bests"`
 	}
 	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, fmt.Errorf("%w: %w", errDamaged, err)
+		return nil, 0, fmt.Errorf("%w: %w", errDamaged, err)
 	}
 	out := make(map[string]Best, len(f.Bests))
 	for key, raw := range f.Bests {
@@ -172,7 +177,7 @@ func parseBests(b []byte) (map[string]Best, error) {
 		best.MaxAccuracy = max(best.MaxAccuracy, best.Accuracy)
 		out[key] = best
 	}
-	return out, nil
+	return out, len(f.Bests) - len(out), nil
 }
 
 // saveBests writes every best. keep is never dropped to make room.

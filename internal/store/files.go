@@ -24,6 +24,9 @@ const (
 // errDamaged marks a file that was read but makes no sense.
 var errDamaged = errors.New("damaged")
 
+// errStillThere marks a damaged file that could not be renamed, so it is the only copy.
+var errStillThere = errors.New("it could not be renamed")
+
 // ConfigDir is the folder for settings.json and bests.json.
 func ConfigDir() (string, error) {
 	return homeOr(os.UserConfigDir)
@@ -69,6 +72,17 @@ func readSmall(path string) ([]byte, error) {
 		return nil, fmt.Errorf("%w: over %d KiB", errDamaged, maxFile>>10)
 	}
 	return b, nil
+}
+
+// readPatiently is readSmall with a few more tries, because another program can hold a file
+// for a moment on Windows. A missing or damaged file will not get better by waiting.
+func readPatiently(path string) ([]byte, error) {
+	b, err := readSmall(path)
+	for i := 0; i < retries && err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errDamaged); i++ {
+		time.Sleep(retryWait)
+		b, err = readSmall(path)
+	}
+	return b, err
 }
 
 // checkVersion accepts version 1, and files edited by hand that leave the version out.
@@ -134,7 +148,7 @@ func setAside(path string, cause error) error {
 		err = rename(real, real+".bad")
 	}
 	if err != nil {
-		return fmt.Errorf("%s could not be used (%w) or renamed: %w", name, cause, err)
+		return fmt.Errorf("%s could not be used (%w) and %w: %w", name, cause, errStillThere, err)
 	}
 	if real != path {
 		return fmt.Errorf("%s could not be used, so the file it links to was renamed to %s.bad: %w", name, real, cause)
@@ -142,18 +156,36 @@ func setAside(path string, cause error) error {
 	return fmt.Errorf("%s could not be used, so it was renamed to %s.bad: %w", name, name, cause)
 }
 
+// copyAside writes data, the old contents of the file at path, to <name>.bad next to it.
+func copyAside(path string, data []byte) error {
+	real, err := followLinks(path)
+	if err == nil {
+		err = replaceFile(real, real+".bad", data)
+	}
+	if err != nil {
+		return fmt.Errorf("copy %s before changing it: %w", filepath.Base(path), err)
+	}
+	return nil
+}
+
 // writeFile replaces a file in one step, so a crash never leaves half a file. If path is a
 // link, the link stays and the file it leads to is replaced.
-func writeFile(path string, data []byte) (err error) {
+func writeFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	path, err = followLinks(path)
+	real, err := followLinks(path)
 	if err != nil {
 		return err
 	}
+	return replaceFile(real, real, data)
+}
+
+// replaceFile writes data to the file at path in one step. The temp file is named after the
+// JSON file real, so that removeLeftovers knows it.
+func replaceFile(real, path string, data []byte) (err error) {
 	// The temp file goes next to the real file, because a rename can't cross drives.
-	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*"+tempSuffix) // CreateTemp uses mode 0600
+	f, err := os.CreateTemp(filepath.Dir(real), filepath.Base(real)+".*"+tempSuffix) // CreateTemp uses mode 0600
 	if err != nil {
 		return err
 	}

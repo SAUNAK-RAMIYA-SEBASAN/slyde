@@ -18,6 +18,27 @@ If the same mistake happens again, do not add a second entry. Improve the "Next 
 
 ---
 
+## 2026-12-28: a save threw away changes made by someone else
+- **Who:** system
+- **What happened:** with two copies open, or after an edit by hand, the next change of any setting wrote all settings and undid the others' changes. Entries in `bests.json` that made no sense vanished at the next save, without a copy. Found by looking through the package for ways to lose data.
+- **Cause:** a save wrote everything from memory, as if nobody else could touch the file. `bests.json` was reread before saving, `settings.json` was not.
+- **Fix:** `SaveOptions` rereads the file and writes only what this copy changed. `bests.json` is copied to `.bad` before entries are dropped.
+- **Next time:** before a save, ask what is in the file now and what of it would be lost. Compare with what was last loaded or saved, not with what is in the file.
+
+## 2026-12-28: small promises on screen were not kept
+- **Who:** lead
+- **What happened:** in the real program, "press any key to focus" ignored keys, the message about wrong settings came back at every start, and messages were cut in narrow windows or covered the palette's edge.
+- **Cause:** the tests checked that each message appears, not what the user does next, and only in wide windows.
+- **Fix:** keys and clicks give focus, repaired settings are saved once, and messages are at most 30 characters and lie under the palette.
+- **Next time:** for every message, test how it goes away, and at 30 columns.
+
+## 2026-12-28: locked settings could be replaced with the defaults
+- **Who:** system
+- **What happened:** when `settings.json` was locked for a moment at launch, slyde used the defaults. The next save then wrote those over the user's good settings. Found while testing the real app.
+- **Cause:** "can't be read" was treated like "has nothing useful in it", and settings were read only once, although `bests.json` was tried again.
+- **Fix:** reading is tried again. If it still fails, `SaveOptions` never writes the file in that run. `ErrBadValues` tells the app when saving repaired settings is safe. The same goes for damaged settings or bests that could not be renamed to `.bad`.
+- **Next time:** before writing a file, ask whether its old contents were really read. If not, leave it alone. Test with a file that is really locked, not only a missing or damaged one.
+
 ## 2026-12-28: a killed slyde left temp files behind for ever
 - **Who:** system
 - **What happened:** a kill in the middle of a save leaves `settings.json.<number>.tmp` in the settings folder, and nothing ever removed it. The lead found it in review.

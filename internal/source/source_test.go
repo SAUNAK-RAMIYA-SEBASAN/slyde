@@ -150,8 +150,14 @@ func TestFromFile(t *testing.T) {
 	if err != nil || got.Name != "my text.txt" || !slices.Equal(got.Words, []string{"one", "two"}) {
 		t.Errorf("got %+v, %v", got, err)
 	}
-	if _, err := FromFile(dir); !errors.Is(err, ErrNotRegular) {
-		t.Errorf("folder: %v", err)
+	want := "can't use " + cleanName(filepath.Base(dir)) + ": it is a folder, not a text file"
+	if _, err := FromFile(dir); err == nil || err.Error() != want {
+		t.Errorf("folder: got %v, want %s", err, want)
+	}
+	for _, mode := range []fs.FileMode{fs.ModeNamedPipe, fs.ModeSocket, fs.ModeDevice, fs.ModeIrregular} {
+		if err := checkKind(mode); !errors.Is(err, ErrNotRegular) {
+			t.Errorf("%v: %v", mode, err)
+		}
 	}
 	// Escape codes in a missing file's name must not reach the error text.
 	_, err = FromFile(filepath.Join(dir, "\x1b[31mgone\x07.txt"))

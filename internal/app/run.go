@@ -65,7 +65,7 @@ func parseArgs(args []string) (request, error) {
 			return r, errors.New("the file name is empty")
 		}
 		if r.file != "" || r.stdin {
-			return r, errors.New("slyde takes one file at a time")
+			return r, errors.New("only one file at a time")
 		}
 		if flags && a == "-" {
 			r.stdin = true
@@ -159,14 +159,7 @@ func start(text *source.Text) int {
 	sv := newSaver(func(op string, err error) { lg.Error(op, err) })
 
 	m := newModel(opts, st, lg, snd, sv, text)
-	switch {
-	case openErr != nil:
-		m.notice = "settings can't be saved here"
-	case loadErr != nil:
-		m.notice = "some settings were damaged and are back to normal"
-	case text != nil && text.Truncated:
-		m.notice = fmt.Sprintf("long text: using the first %d words", source.MaxWords)
-	}
+	m.greet(openErr, loadErr)
 
 	p := tea.NewProgram(m, tea.WithFPS(120))
 	m.quit = p.Quit
@@ -184,6 +177,36 @@ func start(text *source.Text) int {
 		return failWithLog(err, lg)
 	}
 	return exitOK
+}
+
+// greet collects the messages shown at launch. Each fits the narrowest window.
+func (m *model) greet(openErr, loadErr error) {
+	if openErr != nil {
+		m.notices = append(m.notices, "settings can't be saved here")
+	}
+	badValues := errors.Is(loadErr, store.ErrBadValues)
+	if badValues {
+		m.notices = append(m.notices, "wrong settings were reset")
+		// Save the repaired settings, or this would come back at every start.
+		o := m.opts
+		m.repair = m.save("settings", func() error { return m.store.SaveOptions(o) })
+	}
+	if loadErr != nil && (!badValues || countErrors(loadErr) > 1) {
+		// Never save here: the file may be fine but locked for a moment.
+		m.notices = append(m.notices, "saved file problem, see log")
+	}
+	if m.text != nil && m.text.Truncated {
+		m.notices = append(m.notices, fmt.Sprintf("using the first %d words", source.MaxWords))
+	}
+}
+
+// countErrors counts what errors.Join put together. LoadOptions joins a problem with the
+// settings and a problem with the bests.
+func countErrors(err error) int {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		return len(joined.Unwrap())
+	}
+	return 1
 }
 
 func failWithLog(err error, lg *errlog.Log) int {

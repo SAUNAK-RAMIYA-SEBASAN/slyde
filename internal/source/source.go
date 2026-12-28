@@ -52,14 +52,16 @@ func FromFile(path string) (Text, error) {
 	return t, nil
 }
 
+var errFolder = errors.New("it is a folder, not a text file")
+
 func readFile(path, name string) (Text, error) {
 	// Look before opening: opening a pipe can block for ever.
 	info, err := os.Stat(path)
 	if err != nil {
 		return Text{}, err
 	}
-	if !info.Mode().IsRegular() {
-		return Text{}, ErrNotRegular
+	if err := checkKind(info.Mode()); err != nil {
+		return Text{}, err
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -70,10 +72,22 @@ func readFile(path, name string) (Text, error) {
 	if info, err = f.Stat(); err != nil {
 		return Text{}, err
 	}
-	if !info.Mode().IsRegular() {
-		return Text{}, ErrNotRegular
+	if err := checkKind(info.Mode()); err != nil {
+		return Text{}, err
 	}
 	return read(f, name)
+}
+
+// checkKind accepts regular files only. A folder gets its own message, because
+// it is the likely mistake and "not a regular file" does not explain it.
+func checkKind(mode fs.FileMode) error {
+	switch {
+	case mode.IsDir():
+		return errFolder
+	case !mode.IsRegular():
+		return ErrNotRegular
+	}
+	return nil
 }
 
 // withoutPath drops the raw path from a file error, because it can hold escape codes.

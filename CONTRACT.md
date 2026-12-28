@@ -446,6 +446,10 @@ func (s *Store) Submit(key string, b Best) (isBest bool, previous Best, err erro
 - A best is the highest WPM; on a tie, the higher accuracy. `MaxAccuracy` is tracked on its own.
 - `app` never submits invalid tests or the user's own text.
 - JSON files have `"version": 1`. Unknown fields are ignored. Files over 64 KiB are treated as damaged.
+- `LoadOptions` errors: `store.ErrBadValues` (check with `errors.Is`) means the file was fine but some values were not allowed. Only then does the app save the repaired settings at launch, so the message does not come back.
+- If `settings.json` is there but can't be read (locked, no permission), try again like for `bests.json`. If it still fails, use the defaults for this run and **never write the file in this run**: `SaveOptions` keeps the settings in memory and returns an error that says why. Otherwise the defaults would replace the user's good settings. The same goes for a damaged `settings.json` that can't be renamed to `.bad`: it is the user's only copy. And for `bests.json`: if a damaged one can't be renamed, `Submit` keeps the best in memory, returns an error, and tries again with the next one.
+- **Settings changed while slyde runs** (by hand or by another copy): `SaveOptions` rereads the file and writes only the options that differ from what this copy last loaded or saved; every other option keeps the value in the file. If the file became damaged, rename it to `.bad` first and write all options. If it can't be read or renamed, leave it alone, return an error, and try again at the next save. Options taken from the file do not change the running copy.
+- If `bests.json` has entries that make no sense, copy the file to `bests.json.bad` before it is next written.
 - A damaged file is renamed to `<name>.bad`, replacing an older one, and defaults are used.
 - Save by writing a temp file in the same folder, syncing, closing, then renaming. Retry the rename 3 times, 20 ms apart, because Windows virus scanners can hold the file.
 - If a JSON file is a symbolic link, write to the file it points to and keep the link.
@@ -572,7 +576,7 @@ func (m *Model) Frame(e *engine.Engine, now time.Time) ui.Frame
 - **Blind** hides every error cue on this screen, but the results still show them.
 - `typo_display=below` puts the wrong letter under the right one and gives every line a second row. `replace` shows it in place.
 - **Caret** is the real terminal cursor, through `Frame.Cursor`. Never draw a fake one. Hide it when unfocused.
-- **Unfocused** with `focus_warning` on: dim the words and show "press any key to focus". The clock keeps running.
+- **Unfocused** with `focus_warning` on: dim the words and show "press any key to focus". The clock keeps running. The app takes a key press or a left click as focus too, because some terminals miss a report.
 - **Keymap react:** a key lights in the same frame as its press and goes out after 120 ms. Once any `Release` has been seen in this run, a key instead stays lit until its own release, but never longer than 1 s after its last press, because releases can get lost. A wrong key uses `KeyWrong`, unless Blind is on. Shifted characters light their base key. Unknown keys light nothing.
 - **Keymap next:** the next needed key is lit.
 - Clicking `custom` in the mode bar gives `Open`, ID `palette`, with the current mode (`time` or `words`) as its Value.
@@ -650,6 +654,7 @@ func NewHelp(o options.Options, t theme.Theme) Screen
 - Opening the palette or changing any option in the `test` or `behaviour` groups resets a running test.
 - Changing `mode`, `time` or `words` while typing your own text leaves that text and starts a normal test.
 - When the restart key is Enter, the results page handles it, because Enter also picks its buttons and starts on "next test".
+- Messages on the last row are at most 30 characters, so they fit the narrowest window. They show one after another, never the same one twice at once, and are drawn under the palette. The key that clears "press any key to focus" also does its normal work, so nobody loses a letter.
 - Pasted text is ignored on the typing screen.
 - **Ticks:** only while Running, every 100 ms or at the deadline if that is sooner, plus one for a key fading out. None when idle. Each tick carries the test's number, and old ones are ignored.
 - **Sound:** Correct plays the click. Wrong plays the error sound, or the click if the error sound is off. Deleted plays the click. Ignored is silent.

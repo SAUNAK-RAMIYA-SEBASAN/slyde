@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -100,8 +101,9 @@ type model struct {
 	held       map[rune]time.Time // letters that are down, and when they last arrived
 	sawRelease bool               // this terminal reports key releases
 
-	notice   string
+	notices  []string // short messages for the last row; the first one is showing
 	noticeID int
+	repair   tea.Cmd // saves repaired settings at launch, or nil
 	crashed  bool
 }
 
@@ -123,9 +125,9 @@ func newModel(o options.Options, st *store.Store, lg *errlog.Log, snd sounds, sv
 	return m
 }
 
-// Init starts the timer that hides a notice shown at launch.
+// Init starts the timer that hides a notice shown at launch, and waits for the repair.
 func (m *model) Init() tea.Cmd {
-	return guard(m.hideNotice())
+	return guard(tea.Batch(m.hideNotice(), m.repair))
 }
 
 // Update handles one event. A crash is logged and ends the program cleanly.
@@ -178,10 +180,11 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 		m.fading = false
 		return m.fade()
 	case noticeMsg:
-		if msg.id == m.noticeID {
-			m.notice = ""
+		if msg.id != m.noticeID || len(m.notices) == 0 {
+			return nil
 		}
-		return nil
+		m.notices = m.notices[1:]
+		return m.hideNotice()
 	case savedMsg:
 		if msg.err == nil {
 			return nil
@@ -207,6 +210,7 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 }
 
 func (m *model) press(msg tea.KeyPressMsg) tea.Cmd {
+	m.typing.SetFocused(true) // a key only comes with focus, even if no report of it did
 	if msg.String() == "ctrl+c" {
 		return tea.Quit
 	}
@@ -494,7 +498,7 @@ func (m *model) do(a ui.Action) tea.Cmd {
 		o := m.opts
 		if err := o.Set(a.ID, a.Value); err != nil {
 			m.log.Error("change an option", err)
-			return m.showNotice(err.Error())
+			return m.showNotice("that value is not allowed")
 		}
 		if m.text != nil && (a.ID == "mode" || a.ID == "time" || a.ID == "words") {
 			// Picking a test type leaves the user's own text, even if it is the type
@@ -600,6 +604,7 @@ func (m *model) click(msg tea.MouseClickMsg) tea.Cmd {
 	if msg.Button != tea.MouseLeft || m.tooSmall() {
 		return nil
 	}
+	m.typing.SetFocused(true)
 	if m.palette != nil {
 		f := m.palette.Frame()
 		x, y := m.palettePosition(f.Content)
@@ -622,16 +627,25 @@ func (m *model) click(msg tea.MouseClickMsg) tea.Cmd {
 	return m.do(a)
 }
 
+// showNotice shows a message after those already waiting. One that is waiting or showing
+// is not added again, or a disk that keeps failing would fill the queue.
 func (m *model) showNotice(text string) tea.Cmd {
-	m.notice = text
-	m.noticeID++
+	if slices.Contains(m.notices, text) {
+		return nil
+	}
+	m.notices = append(m.notices, text)
+	if len(m.notices) > 1 {
+		return nil // the timer of the first one is running
+	}
 	return m.hideNotice()
 }
 
+// hideNotice starts the time after which the first message goes, and the next one shows.
 func (m *model) hideNotice() tea.Cmd {
-	if m.notice == "" {
+	if len(m.notices) == 0 {
 		return nil
 	}
+	m.noticeID++
 	id := m.noticeID
 	return tea.Tick(noticeTime, func(time.Time) tea.Msg { return noticeMsg{id} })
 }
@@ -663,12 +677,16 @@ func (m *model) view() tea.View {
 		return v
 	}
 	if m.tooSmall() {
-		text := lipgloss.NewStyle().MaxWidth(m.width).Render("make the window bigger")
+		text := lipgloss.NewStyle().Width(min(m.width, 22)).Align(lipgloss.Center).
+			MaxWidth(m.width).MaxHeight(m.height).Render("make the window bigger")
 		v.Content = lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, text)
 		return v
 	}
 	f := m.frame()
 	content, cursor := f.Content, f.Cursor
+	if len(m.notices) > 0 {
+		content = m.withNotice(content) // under the palette, so it never covers the box
+	}
 	if m.palette != nil {
 		box := m.palette.Frame()
 		x, y := m.palettePosition(box.Content)
@@ -684,9 +702,6 @@ func (m *model) view() tea.View {
 			cursor = &moved
 		}
 	}
-	if m.notice != "" {
-		content = m.withNotice(content)
-	}
 	v.Content, v.Cursor = content, cursor
 	return v
 }
@@ -694,7 +709,7 @@ func (m *model) view() tea.View {
 // withNotice puts a short message on the last row.
 func (m *model) withNotice(content string) string {
 	lines := strings.Split(content, "\n")
-	text := m.theme.Accent.MaxWidth(m.width).Render(m.notice)
+	text := m.theme.Accent.MaxWidth(m.width).Render(m.notices[0])
 	lines[len(lines)-1] = lipgloss.PlaceHorizontal(m.width, lipgloss.Center, text)
 	return strings.Join(lines, "\n")
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -434,7 +435,7 @@ func TestEveryWindowSize(t *testing.T) {
 		r.newTest(1)
 		r.send(tea.WindowSizeMsg{Width: 100, Height: 30})
 		show()
-		r.notice = strings.Repeat("a long notice ", 10)
+		r.notices = []string{strings.Repeat("a long notice ", 10)}
 		for _, w := range []int{0, 1, 29, 30, 41, 80, 200} {
 			for _, h := range []int{0, 1, 5, 6, 9, 15, 24, 60} {
 				r.send(tea.WindowSizeMsg{Width: w, Height: h})
@@ -449,7 +450,7 @@ func TestFailedSaveIsShownAndLogged(t *testing.T) {
 	r.send(savedMsg{"settings", errors.New("disk full")})
 	r.wantScreen("could not save settings")
 	r.send(noticeMsg{r.noticeID})
-	if r.notice != "" {
+	if len(r.notices) > 0 {
 		t.Error("the notice stayed")
 	}
 }
@@ -705,4 +706,92 @@ func collect(cmd tea.Cmd) []tea.Msg {
 		return all
 	}
 	return []tea.Msg{msg}
+}
+
+func TestNoticesAtLaunch(t *testing.T) {
+	long := &source.Text{Name: "a.txt", Words: []string{"one"}, Truncated: true}
+	r := newRig(t, nil, long)
+	r.greet(nil, fmt.Errorf("load: %w", store.ErrBadValues))
+	r.send(tea.WindowSizeMsg{Width: minWidth, Height: 12})
+	r.wantScreen("wrong settings were reset")
+	if r.Init() == nil {
+		t.Fatal("the notice would stay for ever")
+	}
+	r.do(ui.Action{Kind: ui.Open, ID: "palette"})
+	r.wantScreen("╰", "╯") // the notice must not cover the edge of the box
+	r.keys("esc")
+	if r.send(noticeMsg{r.noticeID}) == nil {
+		t.Error("the second notice would stay for ever")
+	}
+	r.wantScreen("using the first 5000 words")
+	r.send(noticeMsg{r.noticeID})
+	if len(r.notices) != 0 {
+		t.Error("notices left over")
+	}
+
+	_ = r.saver.finish(saveWait)
+	if _, err := os.Stat(filepath.Join(r.dir, "settings.json")); err != nil {
+		t.Error("the repaired settings were not saved:", err)
+	}
+}
+
+func TestLockedSettingsAreNotReplaced(t *testing.T) {
+	r := newRig(t, nil, nil)
+	r.greet(nil, errors.New("read settings: the file is locked"))
+	r.wantScreen("saved file problem, see log")
+	_ = r.saver.finish(saveWait)
+	if _, err := os.Stat(filepath.Join(r.dir, "settings.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("defaults were saved over settings that could not be read")
+	}
+}
+
+func TestTinyWindowMessageIsWhole(t *testing.T) {
+	r := newRig(t, nil, nil)
+	r.send(tea.WindowSizeMsg{Width: 10, Height: 8})
+	r.wantScreen("make", "the", "window", "bigger")
+}
+
+func TestAnyKeyOrClickFocuses(t *testing.T) {
+	r := newRig(t, nil, nil)
+	for name, msg := range map[string]tea.Msg{
+		"key":   keyPress("a"),
+		"click": tea.MouseClickMsg{X: 0, Y: 0, Button: tea.MouseLeft},
+	} {
+		r.send(tea.BlurMsg{})
+		r.wantScreen("press any key to focus")
+		r.send(msg)
+		if strings.Contains(r.draw(), "press any key to focus") {
+			t.Errorf("a %s did not focus", name)
+		}
+	}
+}
+
+func TestFailedRepairIsShownAfterTheOthers(t *testing.T) {
+	r := newRig(t, nil, &source.Text{Name: "a.txt", Words: []string{"one"}, Truncated: true})
+	if err := os.Mkdir(filepath.Join(r.dir, "settings.json"), 0o700); err != nil { // so saving fails
+		t.Fatal(err)
+	}
+	r.greet(nil, errors.Join(fmt.Errorf("x: %w", store.ErrBadValues), errors.New("bests damaged")))
+	// Init also holds the six second timer of the message, so do not wait for that one.
+	answers := make(chan tea.Msg, 2)
+	for _, cmd := range r.Init()().(tea.BatchMsg) {
+		go func() { answers <- cmd() }()
+	}
+	var failed tea.Msg
+	select {
+	case failed = <-answers:
+	case <-time.After(2 * time.Second):
+		t.Fatal("nothing waits for the repair")
+	}
+	for range 3 {
+		r.send(failed)
+	}
+	want := []string{"wrong settings were reset", "saved file problem, see log", "using the first 5000 words", "could not save settings"}
+	for _, w := range want {
+		r.wantScreen(w)
+		r.send(noticeMsg{r.noticeID})
+	}
+	if len(r.notices) != 0 {
+		t.Errorf("left over: %q", r.notices)
+	}
 }

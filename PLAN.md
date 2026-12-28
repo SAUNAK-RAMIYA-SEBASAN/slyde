@@ -6,7 +6,7 @@
 - [x] **Step 2:** prove the risky parts. Clicks and held keys confirmed by the user.
 - [x] **Step 3:** start the workers. All four finished; reports are in `.agents/reports/`.
 - [x] **Step 4:** join, review and fix. All reviews passed; they are in `.agents/reviews/`.
-- [ ] **Step 5:** test the real app. *Waiting for the user's go-ahead.*
+- [ ] **Step 5:** test the real app. *Lead's tests passed. Waiting for the user's own try in WezTerm.*
 - [ ] **Step 6:** report.
 
 Each step needs the user's approval before it starts.
