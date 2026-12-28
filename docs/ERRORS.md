@@ -18,6 +18,125 @@ If the same mistake happens again, do not add a second entry. Improve the "Next 
 
 ---
 
+## 2026-12-28: a killed slyde left temp files behind for ever
+- **Who:** system
+- **What happened:** a kill in the middle of a save leaves `settings.json.<number>.tmp` in the settings folder, and nothing ever removed it. The lead found it in review.
+- **Cause:** the cleanup ran only when a save failed. A killed program runs no cleanup.
+- **Fix:** `Open` removes such files, but only ordinary files with exactly our name pattern that are over an hour old.
+- **Next time:** whenever code makes a temporary file, decide who removes it after a kill. When deleting by pattern, write the near misses as tests first.
+
+## 2026-12-28: a late answer moved the chosen button on the results page
+- **Who:** screens, with the lead
+- **What happened:** when another copy had saved a better best, the results page was built again to correct the text. The chosen button went back to the first, so Enter could start a new test instead of a repeat.
+- **Cause:** the page had no way to receive a corrected best, so replacing the whole page was the only choice.
+- **Fix:** the page accepts a `BestChecked` message and changes only that text.
+- **Next time:** when something on an open page can change later, give the page a message for it. Never rebuild a page the user may already be using.
+
+## 2026-12-28: the user's own text could become a personal best
+- **Who:** lead
+- **What happened:** picking the time limit that was already set forgot the user's text, but left it on screen. Finishing it saved a false best.
+- **Cause:** a new test only started when a setting changed, and the results asked "is there a text now?" instead of "what kind of test was this?".
+- **Fix:** leaving the text always starts a new test, and results use the finished test's own mode.
+- **Next time:** test "set it to the value it already has", and decide from the finished thing, not from today's settings.
+
+## 2026-12-28: the second of two shifted symbols was lost
+- **Who:** lead
+- **What happened:** `""` typed quickly gave one quote in terminals that report key releases.
+- **Cause:** the press can arrive with Code `"` and the release with Code `'`, so the key looked held forever.
+- **Fix:** a release forgets `Code` and `ShiftedCode`, and a release that fits nothing forgets every held key.
+- **Next time:** never assume a press and its release carry the same code.
+
+## 2026-12-28: failures in the background were not logged
+- **Who:** lead
+- **What happened:** a save failing during quit, and a crash inside a Bubble Tea command, left no useful log line.
+- **Cause:** both reported to the update loop, which had stopped or never saw them.
+- **Fix:** the saver logs its own failures, and `guard.go` turns a crash in a command into a message.
+- **Next time:** log an error where it happens when its reader may be gone.
+
+## 2026-12-28: the typing screen was only measured with English
+- **Who:** typing
+- **What happened:** the review found that Russian text took 7.3 ms per key (the limit is 2 ms), and that some letters made a row one cell too short.
+- **Cause:** `lipgloss.Width` was called for every non-English letter on every frame. The check for letters that join their neighbour was skipped beside plain English letters, but Hindi and Thai signs join those too. A few signs join the letter after them.
+- **Fix:** measure each character once and remember it. A test now draws every Unicode character beside others, and there are Russian and Chinese benchmarks.
+- **Next time:** test and time text screens with more than English from the start. For a rule about characters, try all of them; it takes seconds.
+
+## 2026-12-28: small windows and long values hid things the user needs
+- **Who:** screens
+- **What happened:** the review found that the palette did not show a number's range in windows of 6 to 10 rows, and that long character counts were cut off on the results page.
+- **Cause:** the size tests only checked that nothing panicked and that the picture had the right size, not that the text was still there. Test data used short values.
+- **Fix:** the range and the reason take lines from the list when the window is short, and the counts column grows.
+- **Next time:** for each thing the contract says must be shown, search for it in the picture at the smallest size the app allows and with the longest real value. It happened again with the personal best and invalid lines at 30 columns: compare whole lines, for every possible text.
+
+## 2026-12-28: escape codes from an environment variable reached the screen
+- **Who:** screens
+- **What happened:** the help page drew `SLYDE_HOME` as it was, with any escape codes in it.
+- **Cause:** only pasted text and file names were treated as text from outside.
+- **Fix:** paths go through `clean` before they are drawn.
+- **Next time:** names, paths and environment variables all come from outside. Clean them where they are drawn.
+
+## 2026-12-28: saving replaced a linked settings file with a plain one
+- **Who:** system
+- **What happened:** with `settings.json` as a symbolic link into a dotfiles folder, the first save removed the link. The lead found it in review.
+- **Cause:** saving renames a temp file over the old one, and a rename replaces the link itself, not the file it leads to.
+- **Fix:** find the real file first, and put the temp file next to it. The same goes for renaming a damaged file.
+- **Next time:** whenever a file is replaced or renamed, test it as a symbolic link too: relative, chained, missing target and in a circle.
+
+## 2026-12-28: a sound test passed or failed by luck
+- **Who:** system
+- **What happened:** the clipping test passed on Windows and then failed on Linux with silence.
+- **Cause:** it looped over a map of volumes and then used whichever volume came last. Go visits maps in random order, so that was sometimes 0.
+- **Fix:** set the volume again after the loop.
+- **Next time:** use a list when anything after the loop depends on its order, and run new tests a few times with `-count=5`.
+
+## 2026-12-28: `go test -race` does not build on the user's machine
+- **Who:** system
+- **What happened:** `cc1.exe: sorry, unimplemented: 64-bit mode not compiled in`.
+- **Cause:** the race detector needs a C compiler, and the one installed (`C:\MinGW`) is 32-bit only.
+- **Fix:** ran the race tests in the user's Kali WSL, which has gcc, with a temporary copy of Go for Linux.
+- **Next time:** run race tests in WSL or leave them to CI. A 64-bit gcc on Windows would also fix it.
+
+## 2026-12-28: settings tests ran for minutes because huh styles were rebuilt on every draw
+- **Who:** screens
+- **What happened:** the first test run passed two minutes and was stopped. One key on the settings page took 5 to 9 ms.
+- **Cause:** huh calls the theme function many times for every key and field, and ours built the whole style set each time.
+- **Fix:** build the styles once per theme and return the same pointer. A key now takes about 1 ms.
+- **Next time:** a function given to `huh.ThemeFunc` must be cheap. Write the benchmark together with the screen, and run new tests with a short `-timeout`.
+
+## 2026-12-28: "flag redefined: update" when using teatest
+- **Who:** screens
+- **What happened:** the test program panicked at start after teatest was imported.
+- **Cause:** teatest brings in a package that already registers an `-update` flag, and our saved-picture tests registered one too.
+- **Fix:** ours is called `-pictures`: `go test ./internal/ui/screens -pictures`.
+- **Next time:** do not name a test flag `update` in a package that uses teatest.
+
+## 2026-12-28: the typing tests ran for over two minutes
+- **Who:** typing
+- **What happened:** the first full test run did not finish in 2 minutes, and a frame took 0.4 ms or more at 200x50.
+- **Cause:** the options test drew and measured the whole screen after every key, for every option value and size. `Frame` also wrote empty cells one at a time.
+- **Fix:** draw once per value and size, run the big tests in parallel, and write the empty end of a row in one go. A frame now takes 0.12 to 0.25 ms, depending on how busy the machine is.
+- **Next time:** count how many pictures a nested loop draws before running it, and run benchmarks early.
+
+## 2026-12-28: a fuzz test stopped testing but still passed
+- **Who:** core
+- **What happened:** `FuzzClean` showed 0 runs per second for its last 18 seconds and still said PASS.
+- **Cause:** Go was busy shrinking inputs, not trying new ones.
+- **Fix:** ran it again with `-fuzzminimizetime=1x`: 478,389 runs, no failure.
+- **Next time:** use that flag and read the run counts, not only PASS.
+
+## 2026-12-28: the sound test was silent, and was reported as working
+- **Who:** lead
+- **What happened:** the user heard no clicks while typing. The lead had taken "no errors" as proof that sound worked.
+- **Cause:** the test kept its Oto player in a local variable, so Go's garbage collector closed it soon after start. Oto reports no error for this.
+- **Fix:** keep the context and player in long-lived fields. Measured on the Windows sound meter: no sound before, normal clicks after.
+- **Next time:** measure real output, or ask the user, before saying that sound works.
+
+## 2026-12-28: piped text made the program hang on quit (Windows)
+- **Who:** lead
+- **What happened:** `'text' | program.exe` read keys fine, but never exited. Stacks showed Bubble Tea closing `CONIN$` while a console read was still blocked on it.
+- **Cause:** Bubble Tea 2.4.1 only uses its cancellable Windows reader when the console is `os.Stdin`. With a pipe it falls back to a reader that cannot be cancelled.
+- **Fix:** make the console stdin again before starting Bubble Tea (`CONTRACT.md`, section 13). Tested: exits cleanly.
+- **Next time:** always test quitting, not only starting, and test it with piped input too.
+
 ## 2026-12-28: curl is blocked in this environment
 - **Who:** lead
 - **What happened:** `curl` commands to look up library versions returned a "blocked" message.

@@ -1,0 +1,12 @@
+  keys
+  enter
+    new test
+  esc
+    command palette: every option and
+    command
+  ctrl+backspace
+    delete a word (ctrl+w works too)
+  ctrl+c
+    quit
+
+  esc close   ↑↓ scroll   more below

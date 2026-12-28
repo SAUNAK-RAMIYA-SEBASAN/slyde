@@ -1,0 +1,12 @@
+ ‹ display 4/6 ›
+
+ caret style        ‹ bar ›
+ caret blink          on
+ counter              number
+ live wpm             off
+ live accuracy        off
+
+ the shape of the cursor
+
+
+ ←→ change   tab page   esc close

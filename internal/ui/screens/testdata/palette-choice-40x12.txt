@@ -1,0 +1,12 @@
+╭──────────────────────────────────╮
+│ text layout >                    │
+│                                  │
+│ wrapped lines            current │
+│ single line, by letter           │
+│ single line, by word             │
+│                                  │
+│                                  │
+│                                  │
+│ wrapped lines, or one line that  │
+│ moves                            │
+╰──────────────────────────────────╯

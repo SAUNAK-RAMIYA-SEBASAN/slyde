@@ -1,0 +1,12 @@
+╭──────────────────────────────────╮
+│ >                                │
+│                                  │
+│ restart test                     │
+│ single line look                 │
+│ default look                     │
+│ settings                         │
+│ help                             │
+│                                  │
+│ start again with new words       │
+│                                  │
+╰──────────────────────────────────╯

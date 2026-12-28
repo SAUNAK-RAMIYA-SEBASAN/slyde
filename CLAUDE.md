@@ -32,8 +32,8 @@ go build -o slyde.exe .     # on macOS and Linux: -o slyde
 go vet ./...
 go test ./...
 go test -race ./internal/sound ./internal/store ./internal/errlog
-go test -fuzz=FuzzEngine -fuzztime=30s ./internal/engine
-go test -fuzz=FuzzClean -fuzztime=30s ./internal/source
+go test -fuzz=FuzzEngine -fuzztime=30s -fuzzminimizetime=1x ./internal/engine
+go test -fuzz=FuzzClean -fuzztime=30s -fuzzminimizetime=1x ./internal/source
 gofmt -l .
 ```
 

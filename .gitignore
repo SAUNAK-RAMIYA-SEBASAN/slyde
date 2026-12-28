@@ -1,0 +1,12 @@
+# built program
+/slyde
+/slyde.exe
+/dist/
+
+# test leftovers
+*.test
+*.out
+*.prof
+
+# Claude Code personal settings
+.claude/settings.local.json

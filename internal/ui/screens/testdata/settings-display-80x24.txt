@@ -1,0 +1,24 @@
+
+          * settings
+
+          test   behaviour   layout   display   keymap   sound
+
+          highlight                 letter
+          typed words               keep
+          caret style             ‹ bar ›
+          caret blink               on
+          counter                   number
+          live wpm                  off
+          live accuracy             off
+          show typos                off
+          hide extra letters        off
+          colourful mode            off
+          flip colours              off
+          focus warning             on
+          icons                     plain
+
+          the shape of the cursor
+
+          ↑↓ move   ←→ change   tab page   esc close
+
+

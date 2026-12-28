@@ -12,6 +12,7 @@ To check anything else, run `go doc <package>.<name>` inside the project.
 | `charm.land/log/v2` | v2.0.1 | error log |
 | `github.com/ebitengine/oto/v3` | v3.5.1 | sound |
 | `github.com/charmbracelet/x/ansi` | pulled in by lipgloss | removing escape codes from files |
+| `golang.org/x/sys` | pulled in by Bubble Tea | making the console stdin again on Windows |
 | `golang.org/x/text` | latest when `go.mod` is written | joining accents into single characters |
 | `github.com/charmbracelet/x/exp/teatest/v2` | v2.0.0-20261227002145-8a6bb9717ece | tests only |
 
@@ -28,10 +29,11 @@ Import from `charm.land/...`. The `github.com/charmbracelet/...` paths for the m
 - Key presses are `tea.KeyPressMsg`. `tea.KeyMsg` is an interface that also matches releases, so matching it counts keys twice.
 - Typed characters are in `msg.Key().Text`. Space is the string `"space"` in `msg.String()`.
 - `Key.IsRepeat` and `tea.KeyReleaseMsg` only arrive with the kitty keyboard protocol or the Windows console API. Never depend on them.
+- Seen on the user's machine (WezTerm, Herdr 0.9.5, Windows): releases arrive for ordinary keys. `IsRepeat` was never set, even for held keys. Releases never came for Enter, Backspace and Ctrl+Backspace, but always came for letters. A held key repeats after about 510 ms, then every 32 ms. `ctrl+backspace` arrives correctly.
 - Mouse messages are `MouseClickMsg`, `MouseReleaseMsg`, `MouseWheelMsg` and `MouseMotionMsg`. Positions start at 0.
 - Paste arrives as `tea.PasteMsg`, focus as `tea.FocusMsg` and `tea.BlurMsg`.
 - `tea.Tick` fires once. Return it again to repeat.
-- When stdin is not a terminal, Bubble Tea opens the terminal itself for keys, so `cat file | slyde` needs no special input option. Read stdin fully before starting the program.
+- When stdin is not a terminal, Bubble Tea opens the terminal itself for keys. **On Windows this hangs on quit**, because its cancellable reader is only used when the console is `os.Stdin`. Make the console stdin first (`CONTRACT.md`, section 13). Read the pipe fully before that.
 - Bubble Tea catches panics and restores the terminal. Do not use `WithoutCatchPanics`.
 - Use `tea.Sequence`. `tea.Sequentially` is gone.
 
@@ -68,7 +70,10 @@ Import from `charm.land/...`. The `github.com/charmbracelet/...` paths for the m
 - No C compiler is needed on Windows, macOS or Linux.
 - Only one context may exist in a program. `NewContext` returns a channel that closes when it is ready. Then check `ctx.Err()`.
 - Two buffers add delay: `NewContextOptions.BufferSize` (a duration) and `Player.SetBufferSize` (bytes).
+- Measured on the user's Windows machine, trigger to device, as median read wait plus queued audio: default buffers over 800 ms, 20 ms device + 20 ms player about 42 ms, 20 + 10 about 13 ms, 10 + 10 about 12 ms but the queue ran empty once. The device buffer (about 20 ms) comes on top.
 - Linux uses PulseAudio, or ALSA if there is none. If neither exists, slyde must stay silent and keep working.
+- **Keep a reference to the player.** Oto uses `runtime.AddCleanup`, so a player nothing refers to is closed by the garbage collector, silently.
+- `Err()` being nil does not mean anything was heard. Check that the reader is still being read.
 - **Deprecated, do not use:** `Player.Reset`, `Player.Close`.
 
 ## teatest v2
@@ -86,4 +91,4 @@ Pinned to commit `b03a2876651ae88743037329418e94128a29a317` (2026-12-19), GPL-3.
 | nk creams clicks | `frontend/static/sounds/click4/` (6 files) |
 | damage error sound | `frontend/static/sounds/error1/1.wav` |
 
-The first click file is 44100 Hz, 16-bit, stereo. The others have not been checked yet.
+Checked in step 2: 200 words with no duplicates, all plain ASCII, longest 8 letters. All 7 sounds are 44100 Hz 16-bit PCM; clicks are stereo, the damage sound is mono. Total 195 KB.

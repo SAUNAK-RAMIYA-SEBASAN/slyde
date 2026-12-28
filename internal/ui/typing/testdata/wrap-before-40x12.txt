@@ -1,0 +1,25 @@
+  ▪ slyde          * settings   ? help  |
+                                        |
+       time words | 15 30 60 120        |
+                                        |
+                                        |
+               ○ english                |
+  long few home very seem if good all   |
+  down when because the people under    |
+  work never same another while they    |
+                                        |
+                                        |
+                                        |
+cursor 2,6
+..mmmmmmm..........ssssssssss...ssssss..|
+........................................|
+.......mmmmssssssssssssmmsssssss........|
+........................................|
+........................................|
+...............sssssssss................|
+..ssss.sss.ssss.ssss.ssss.ss.ssss.sss...|
+..ssss.ssss.sssssss.sss.ssssss.sssss....|
+..ssss.sssss.ssss.sssssss.sssss.ssss....|
+........................................|
+........................................|
+........................................|

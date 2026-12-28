@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+                              * settings
+
+                              test   behaviour   layout   display   keymap   sound
+
+                              mode                      time
+                              time limit                3
+                              word count                50
+                              punctuation               off
+                              numbers                   off
+
+
+
+
+
+
+
+
+
+                              time limit: enter a whole number from 10 to 3600
+
+                              ↑↓ move   ←→ change   tab page   esc close
+
+
+
+
+
+
+
+
+
+

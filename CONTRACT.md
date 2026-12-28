@@ -4,7 +4,7 @@ This is the source of truth for every worker. Names, types, numbers and edge cas
 If something is wrong or missing, stop and tell the lead. Do not invent a different API.
 Screen layouts and colours are in `docs/UI.md`. Library rules are in `docs/LIBRARIES.md`.
 
-Module: `github.com/SAUNAK-RAMIYA-SEBASAN/slyde`. Go: 1.27.
+Module: `github.com/SAUNAK-RAMIYA-SEBASAN/slyde`. Go: 1.27.5.
 
 ## 1. Packages
 
@@ -289,7 +289,7 @@ func (e *Engine) Result() Result // zero value unless Finished
 
 ### Scoring
 `minutes = Duration in minutes`. Every division by zero gives 0. No result may be NaN or infinite.
-- **WPM:** `chars / 5 / minutes`. `chars` is the letters of exactly right words, plus one for each space that committed a right word. In ModeTime, an unfinished last word counts its letters if they are all right so far.
+- **WPM:** `chars / 5 / minutes`. `chars` is the letters of exactly right words, plus one for each space that committed a right word. The word being typed counts its letters if they are all right so far, in every mode, so live speed moves smoothly.
 - **Raw:** the same formula over all letters still on screen, plus one for each committed word.
 - **Accuracy:** right keys / (right keys + wrong keys) x 100. Fixing a mistake does not undo it.
 - **Correct:** letters matching their target position in any word, plus spaces after right words. **Incorrect:** letters that do not match. **Extra:** letters past the end. **Missed:** target letters not typed in committed words.
@@ -368,13 +368,14 @@ func (l *List) Next() (string, bool)
 - Check with `os.Stat` before opening, so a pipe or device cannot block us. Check again on the open handle.
 - Read through a limit of `MaxBytes+1`. Never trust the reported size.
 - Clean in this order:
-  1. Remove a UTF-8 byte order mark.
+  1. If the text starts with a UTF-16 byte order mark (either byte order), convert it to UTF-8. Windows PowerShell writes such files. Broken UTF-16 gives `ErrNotUTF8`. The converted text must also fit in `MaxBytes`. Otherwise remove a UTF-8 byte order mark.
   2. Reject NUL bytes and invalid UTF-8 with `ErrNotUTF8`.
   3. Remove whole ANSI sequences with `ansi.Strip`.
   4. Normalise to NFC with `golang.org/x/text/unicode/norm`.
   5. Turn curly quotes, dashes, ellipsis and special spaces into what a keyboard types: `'`, `"`, `-`, `...`, space.
-  6. Treat tab, newline and carriage return as spaces, then drop all other Unicode Cc and Cf characters.
-  7. If any combining mark (Unicode M) is left, return `ErrUnsupported`.
+  6. Drop emoji and other picture symbols, which nobody can type: Unicode So, skin tones U+1F3FB to U+1F3FF, variation selectors U+FE00 to U+FE0F, and the keycap mark U+20E3.
+  7. Treat tab, newline and carriage return as spaces, then drop all other Unicode Cc and Cf characters.
+  8. If any combining mark (Unicode M) is left, return `ErrUnsupported`.
 - `Name` goes through the same cleaning, because a file name can contain escape codes too.
 - Split on spaces. Words over `MaxWordRunes` are cut into pieces of that size.
 - Fuzz test: any bytes never panic, and no output contains a control character.
@@ -397,10 +398,16 @@ func (p *Player) Close()
 - `Click` and `Error` return at once and never block typing. Until the device is ready they do nothing. All methods are safe on a nil `*Player`.
 - Assets: monkeytype's `sounds/click4` (nk creams, 6 files) and `sounds/error1` (damage, 1 file), pinned to commit `b03a287` and embedded.
 - Click picks a random file, never the same one twice in a row.
-- Decode the WAV files once with a small parser that checks every length. Convert to 44100 Hz, 16-bit, stereo. Files that are not already in that format must be resampled, not assumed.
+- Decode the WAV files once with a small parser that checks every length and skips unknown chunks (each file has a `LIST` chunk before `data`).
+- Every file is 44100 Hz, 16-bit PCM. The clicks are stereo and `error1` is mono, so copy its one channel to both sides. No resampling is needed; reject any other format with an error.
+- Clicks 2 to 6 start with 4 to 8 ms of near silence. When decoding, cut everything before the first sample above 2% of that file's peak, keeping 1 ms before it.
 - One Oto context and one Oto player for the whole program. The player reads from our own mixer, which has 16 voices. A 17th sound replaces the oldest. Clip the sum; do not let it wrap.
-- **Oto's player keeps its own buffer on top of the device buffer.** Set both, or clicks will be late. Start with 20 ms each. The lead confirms the numbers in step 2.
-- Volume is 0 to 100 and is applied in the mixer.
+- **Oto's player keeps its own buffer on top of the device buffer.** Set both, or clicks will be late: with the defaults, 750 ms of audio was queued. Use `BufferSize: 20 * time.Millisecond` and `SetBufferSize(1764)`, which is 10 ms.
+- Opening the device took 0.7 to 1.3 s on the user's machine, so it must happen in the background.
+- **Keep the Oto context and player in fields of `Player` for its whole life.** If nothing refers to the Oto player, Go cleans it up and sound stops with no error. This really happened in step 2.
+- A test calls `runtime.GC()` a few times and checks that the mixer is still being read. It is skipped when there is no audio device.
+- The device rests after 30 s without a sound, because an open one uses about 4% of a core even when silent. The next sound wakes it.
+- Volume is 0 to 100 and is applied in the mixer. 50, the default, plays the files at their own level, which the user heard and liked. 100 is twice that: `gain = volume / 50`. The files peak at 32% of full scale, so one sound at 100 does not clip.
 
 ## 8. store
 
@@ -441,6 +448,8 @@ func (s *Store) Submit(key string, b Best) (isBest bool, previous Best, err erro
 - JSON files have `"version": 1`. Unknown fields are ignored. Files over 64 KiB are treated as damaged.
 - A damaged file is renamed to `<name>.bad`, replacing an older one, and defaults are used.
 - Save by writing a temp file in the same folder, syncing, closing, then renaming. Retry the rename 3 times, 20 ms apart, because Windows virus scanners can hold the file.
+- If a JSON file is a symbolic link, write to the file it points to and keep the link.
+- `Open` removes temporary files that a killed slyde left behind, next to each JSON file (or next to the file its link leads to). Only ordinary files, not links, whose name is exactly that file's name, a dot, digits and `.tmp`, and that are over one hour old, so a save by another copy is never touched. If removing fails, say nothing and try again next time.
 - Reread `bests.json` before each `Submit`, so two running copies do not erase each other. Keep at most 500 keys, dropping the oldest.
 - Folders are 0700 and files 0600.
 - Reject NaN, infinite and negative numbers when loading and saving.
@@ -489,7 +498,7 @@ const (
 	Set                // change option ID to Value
 	Restart            // new words
 	Repeat             // same words again
-	Open               // open screen ID: "palette", "settings", "help"
+	Open               // open screen ID: "palette", "settings", "help"; for "palette", Value may name the option to open it at
 	Look               // ID: "single" or "default"
 	Quit
 )
@@ -564,8 +573,12 @@ func (m *Model) Frame(e *engine.Engine, now time.Time) ui.Frame
 - `typo_display=below` puts the wrong letter under the right one and gives every line a second row. `replace` shows it in place.
 - **Caret** is the real terminal cursor, through `Frame.Cursor`. Never draw a fake one. Hide it when unfocused.
 - **Unfocused** with `focus_warning` on: dim the words and show "press any key to focus". The clock keeps running.
-- **Keymap react:** a key lights in the same frame as its press and goes out on release, or after 120 ms if no release arrives. A wrong key uses `KeyWrong`, unless Blind is on. Shifted characters light their base key. Unknown keys light nothing.
+- **Keymap react:** a key lights in the same frame as its press and goes out after 120 ms. Once any `Release` has been seen in this run, a key instead stays lit until its own release, but never longer than 1 s after its last press, because releases can get lost. A wrong key uses `KeyWrong`, unless Blind is on. Shifted characters light their base key. Unknown keys light nothing.
 - **Keymap next:** the next needed key is lit.
+- Clicking `custom` in the mode bar gives `Open`, ID `palette`, with the current mode (`time` or `words`) as its Value.
+- Blind mode also hides live WPM, because it drops on a mistake. Live WPM is not shown in the first second, when it means nothing.
+- With `lines=0`, extra letters may add lines: the top row stays still and the block grows downwards while there is room.
+- If a key is refused by stop on error and the word has no next letter, its last letter gets the error mark. Not in blind mode.
 - `bar=hide` and `hints=hide` hide while Running. The space stays reserved, so nothing jumps.
 
 Keymap rows, left to right, then a space bar:
@@ -607,6 +620,7 @@ type ResultData struct {
 
 func NewResults(d ResultData, t theme.Theme) Screen
 func NewPalette(o options.Options, t theme.Theme) Screen // Frame is just the box; app centres it
+func NewPaletteAt(o options.Options, optionID string, t theme.Theme) Screen // starts at that option's list or number box
 func NewSettings(o options.Options, t theme.Theme) Screen
 func NewHelp(o options.Options, t theme.Theme) Screen
 ```
@@ -614,8 +628,15 @@ func NewHelp(o options.Options, t theme.Theme) Screen
 - **Results:** WPM and raw are rounded. Accuracy and consistency are rounded down, so 99.9 never shows as 100. An invalid test says why, for example `invalid: accuracy under 50%`, and never shows as a best.
 - **Graph:** WPM and raw lines in braille dots, error marks, a labelled scale from 0 to a round number above the maximum, and seconds along the bottom. When there are more samples than columns, average each group for the lines and add up its errors. It is dropped when under 30 columns or 6 rows.
 - **Palette:** built from `options.Specs()`, plus restart, both looks, settings, help and quit. Type to filter: every typed word must appear in the title, group or choice, ignoring case. Up/down or ctrl+p/ctrl+n move, Enter picks, Esc goes back one level and then closes. A choice opens a second list with the current value marked. A number opens an input that shows its range. Bad input shows the reason and stays open.
-- **Settings:** huh, one group per page, built from the same specs. Every valid change returns a `Set` action at once; there is no save button. Esc closes. Numbers use an input checked with `options.Set`.
+- **Settings:** huh, one group per page, built from the same specs. Choices and toggles return a `Set` action at once; there is no save button. Numbers use an input checked with `options.Set`, and return `Set` only on Enter or when the field is left, never while typing. Esc closes and drops a number that was not finished.
 - **Help:** keys, commands, file use, where settings and the log are kept, and credits.
+- `NewPaletteAt` with an unknown ID, or a toggle, behaves like `NewPalette`. For a number it starts in the input box, ready to type. Esc there closes the palette, because there is no list behind it.
+- **Clicks:** the app finds the zone with `ui.Hit`, then passes its `ui.Action` to the screen's `Update` as a message and carries out what comes back. Zones of kind `None` are for the screen itself.
+- Every message the app does not use itself goes to the open screen's `Update`.
+- `Submit` can answer that another copy of slyde had already saved a better best. The app then sends `screens.BestChecked{IsBest bool; BestWPM float64}` to the results page, which changes only that text. The chosen button stays chosen.
+- After any option changes, the app sends the new `options.Options` as a message to every open page. The results page uses it for the restart key and its hint; its "test type" keeps describing the finished test. Other pages may ignore it, and none may answer it with an action.
+- Text from outside (names, paths, environment) is stripped of control characters before it is drawn.
+- The palette returns `Close` first, then the action. Esc on the results page returns `Open` with `palette`.
 - The palette input is limited to 64 characters. Pasted text has control characters removed.
 
 ## 13. app
@@ -623,16 +644,19 @@ func NewHelp(o options.Options, t theme.Theme) Screen
 - One root Bubble Tea model with one active screen and an optional palette on top.
 - **Key order:** Ctrl+C always quits. Then the open screen or palette gets the key. On the typing screen: Esc opens the palette, then the restart key, then deleting, then letters.
 - **Deleting:** `backspace` deletes a letter. `ctrl+backspace`, `alt+backspace`, `ctrl+w` and `ctrl+h` delete the word.
-- **Letters:** every rune of `key.Text` goes to the engine. If the terminal reports a held printable key (`IsRepeat`), ignore the repeats. Held backspace does repeat.
+- **Letters:** every rune of `key.Text` goes to the engine. A held letter types once, as in monkeytype. Ignore a printable press if `IsRepeat` is set, or if all of these are true: a release has been seen in this run, the same `Key.Code` is still down, and its last press was under 1.1 s ago. An ignored repeat still updates that last-press time. Forget all held keys on focus loss. Match on `Key.Code`, because Shift may be released first. A release forgets both its `Code` and its `ShiftedCode`; if neither was down, forget all held keys, because some terminals report a shifted symbol under one code when pressed and another when released. `KeyExtended` (input methods) is never a held key. Held backspace does repeat. Terminals that report neither releases nor repeats cannot support this, so there the 20 extra letter cap is the limit.
+- `Repeat` gives the same words as the test just finished, also after other options were changed. Changing the test itself (mode, length, punctuation, numbers) gives other words.
 - The restart key also works on the results page. For the user's own text it starts the same text again.
 - Opening the palette or changing any option in the `test` or `behaviour` groups resets a running test.
+- Changing `mode`, `time` or `words` while typing your own text leaves that text and starts a normal test.
+- When the restart key is Enter, the results page handles it, because Enter also picks its buttons and starts on "next test".
 - Pasted text is ignored on the typing screen.
 - **Ticks:** only while Running, every 100 ms or at the deadline if that is sooner, plus one for a key fading out. None when idle. Each tick carries the test's number, and old ones are ignored.
 - **Sound:** Correct plays the click. Wrong plays the error sound, or the click if the error sound is off. Deleted plays the click. Ignored is silent.
 - **View flags:** alternate screen, focus reports, click mouse mode, and key event types so releases arrive where supported.
 - **Small windows:** drop hints, then the keymap, then the mode bar, then the header. Below 30 x 6, show only "make the window bigger". No size may panic, including 0 x 0.
 - **Crashes:** Bubble Tea restores the terminal. Log the panic, print one line with the log's path, exit 1.
-- **Saving** runs in a command, not in the update loop. A failed save shows a short notice and is logged. The app keeps running.
+- **Saving** runs in one background worker, in order, not in the update loop. On quit the app waits up to 2 s for it to finish. A failed save shows a short notice and is logged. The app keeps running.
 
 ### Command line
 
@@ -645,7 +669,7 @@ func NewHelp(o options.Options, t theme.Theme) Screen
 | `slyde -v`, `--version` | version, exit 0 |
 
 - A file argument wins over a pipe. More than one file, or an unknown flag, prints one line of help and exits 2. An unreadable file prints why and exits 1.
-- With piped text, Bubble Tea reads the keyboard from the terminal itself. The lead proves this on Windows in step 2.
+- **Piped text on Windows needs a fix, proven in step 2.** Left alone, Bubble Tea 2.4.1 reads keys but hangs when quitting. After reading the pipe and before starting the program, open `CONIN$`, call `windows.SetStdHandle(windows.STD_INPUT_HANDLE, ...)` with it, and set `os.Stdin` to it. This goes in `internal/app/stdin_windows.go`, with a do-nothing version for other systems.
 - If output is not a terminal, say so and exit 1.
 - Help, version and errors are plain text on normal output or stderr, and never open the full-screen app.
 
@@ -666,3 +690,21 @@ func NewHelp(o options.Options, t theme.Theme) Screen
 - Tests cover each rule in your section. Interface packages also have saved-picture tests at 120x40, 80x24 and 40x12, and run every option value once.
 - Nothing marked deprecated is used.
 - Your report lists what you built, what you tested, and anything you could not do.
+
+## 16. Reviews
+
+Every review follows these rules, now and for later changes.
+
+1. **Nobody reviews their own code.** The lead's own code (`app`, `main.go`, `options`, `ui`, `ui/theme`) is reviewed by a worker.
+2. **Every finding is written down** in `.agents/reviews/<package>.md` with a number, how bad it is, the file and line, and the steps that show it.
+   - **Must fix:** crash, hang, lost data, security problem, wrong score, or anything that breaks this contract.
+   - **Should fix:** clearly worse for the user, but still works.
+   - **Optional:** everything else.
+3. **The owner fixes it and adds a test** that fails without the fix. If a test is not possible, the file says why.
+4. **The same reviewer checks each fix again** by running it, not by reading the owner's message. Only the reviewer may mark a finding closed.
+5. **Fixes can break other things,** so the reviewer also looks at what the fix changed around it.
+6. **A review has passed** only when all of these are true:
+   - every rule in the package's contract section has been checked, and the file lists them
+   - no "must fix" or "should fix" finding is open, unless the user has agreed to leave it
+   - the full checks in section 15 pass on the joined program, run by the lead
+7. **Reviewers stay open** until every review has passed and the real app has passed step 5, so problems found there go back to someone who knows the code. The lead closes them only then, and tells the user.

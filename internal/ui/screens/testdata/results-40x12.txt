@@ -1,0 +1,12 @@
+           wpm 101   acc 96%
+
+       raw 104   consistency 87%
+       chars 252/6/1/2   time 30s
+    time 30  english  stop on letter
+
+       new personal best, was 97
+
+  › next test   ↻ repeat   * settings
+
+ ←→ choose   enter pick   esc commands
+

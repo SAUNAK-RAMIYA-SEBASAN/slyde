@@ -1,0 +1,25 @@
+  ▪ slyde          * settings   ? help  |
+                                        |
+       time words | 15 30 60 120        |
+                                        |
+               ○ english                |
+                    long few home very  |
+                                        |
+   q  w  e  r  t  y  u  i  o  p  [  ]   |
+    a  s  d  f  g  h  j  k  l  ;  '     |
+     z  x  c  v  b  n  m  ,  .  /       |
+            ───────────────             |
+                                        |
+cursor 20,5
+..mmmmmmm..........ssssssssss...ssssss..|
+........................................|
+.......mmmmssssssssssssmmsssssss........|
+........................................|
+...............sssssssss................|
+....................mmmm.sss.ssss.ssss..|
+........................................|
+...k..k..k..k..k..k..k..k..k..k..k..k...|
+....k..k..k..k..k..k..k..k..k..k..k.....|
+.....k..k..k..k..k..k..k..k..k..k.......|
+............kkkkkkkkkkkkkkk.............|
+........................................|

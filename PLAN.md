@@ -3,10 +3,10 @@
 ## Status
 
 - [x] **Step 1:** write the contract, rules, briefs and docs.
-- [ ] **Step 2:** prove the risky parts. *Waiting for the user's go-ahead.*
-- [ ] **Step 3:** start the workers.
-- [ ] **Step 4:** join, review and fix.
-- [ ] **Step 5:** test the real app.
+- [x] **Step 2:** prove the risky parts. Clicks and held keys confirmed by the user.
+- [x] **Step 3:** start the workers. All four finished; reports are in `.agents/reports/`.
+- [x] **Step 4:** join, review and fix. All reviews passed; they are in `.agents/reviews/`.
+- [ ] **Step 5:** test the real app. *Waiting for the user's go-ahead.*
 - [ ] **Step 6:** report.
 
 Each step needs the user's approval before it starts.
@@ -66,8 +66,17 @@ Findings go into `CONTRACT.md` and `docs/LIBRARIES.md`.
 
 ### Step 4: join, review and fix
 1. The lead writes `app` and `main.go`.
-2. core reviews typing. system reviews screens. The lead reviews core and system.
-3. The owner of each part fixes the findings.
+2. core reviews typing. system reviews screens. typing reviews the lead's code. The lead reviews core and system.
+3. The owner of each part fixes the findings, and the same reviewer checks every fix (`CONTRACT.md` section 16).
+4. The workers stay open until step 5 has passed.
+
+Also in this step, from the workers' reports:
+- Accept UTF-16 text, which Windows PowerShell writes. Skip emoji instead of refusing the file.
+- Clicking `custom` opens the number box directly.
+- Pass clicks to the open screen first, as `screens.md` explains, and add that rule to the contract.
+- `main.go` needs `var version = "dev"` for release builds.
+- Add `.gitattributes`, so Windows checkouts keep the same line endings.
+- Update the contract with the choices the workers made that we keep.
 
 ### Step 5: test the real app
 Run it in a pane and check: every mode, every option, resizing, tiny windows, bad files, piped text, fast typing, damaged settings, no audio device, and the limits in `CONTRACT.md` section 14.

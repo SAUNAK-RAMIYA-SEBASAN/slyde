@@ -1,0 +1,44 @@
+package screens
+
+import (
+	"testing"
+
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/options"
+)
+
+// One key press with its picture, at 200x50. The target is under 2 ms (CONTRACT.md, section 14).
+func benchmarkKey(b *testing.B, s Screen, name string) {
+	s.SetSize(200, 50)
+	for b.Loop() {
+		keys(s, name)
+		s.Frame()
+	}
+}
+
+func BenchmarkResultsKey(b *testing.B) {
+	benchmarkKey(b, NewResults(sampleData(), testTheme()), "right")
+}
+
+func BenchmarkPaletteKey(b *testing.B) {
+	benchmarkKey(b, NewPalette(options.Default(), testTheme()), "down")
+}
+
+func BenchmarkSettingsMove(b *testing.B) {
+	benchmarkKey(b, NewSettings(options.Default(), testTheme()), "down")
+}
+
+func BenchmarkSettingsChange(b *testing.B) {
+	benchmarkKey(b, NewSettings(options.Default(), testTheme()), "right")
+}
+
+func BenchmarkSettingsPage(b *testing.B) {
+	benchmarkKey(b, NewSettings(options.Default(), testTheme()), "tab")
+}
+
+func BenchmarkSettingsOpen(b *testing.B) {
+	for b.Loop() {
+		s := NewSettings(options.Default(), testTheme())
+		s.SetSize(200, 50)
+		s.Frame()
+	}
+}

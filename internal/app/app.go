@@ -1,0 +1,700 @@
+// Package app joins every part of slyde into one program.
+package app
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/engine"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/errlog"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/options"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/source"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/store"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/ui"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/ui/screens"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/ui/theme"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/ui/typing"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/words"
+)
+
+const (
+	minWidth, minHeight = 30, 6
+
+	tickEvery  = 100 * time.Millisecond
+	noticeTime = 6 * time.Second
+	// A press this soon after the last one of a key that is still down is a repeat.
+	// Windows waits at most one second before it repeats a held key.
+	repeatWithin = 1100 * time.Millisecond
+
+	// The palette box is this tall when nothing is filtered out. Its top edge is worked
+	// out from this, so it stays still while the list below it gets shorter.
+	paletteHeight = 14
+)
+
+// sounds is the part of sound.Player that the app needs.
+type sounds interface {
+	Click()
+	Error()
+	Set(click, errorSound bool, volume int)
+	Err() error
+}
+
+type (
+	tickMsg   struct{ test int }
+	fadeMsg   struct{}
+	noticeMsg struct{ id int }
+	savedMsg  struct {
+		what string
+		err  error
+	}
+	// bestMsg says what the file on disk made of a finished test. Another copy of slyde
+	// may have saved a better one since this copy started.
+	bestMsg struct {
+		test     int
+		isBest   bool
+		previous store.Best
+		err      error
+	}
+	crashMsg struct {
+		value any
+		stack []byte
+	}
+)
+
+// model is the whole app. There is one, and Bubble Tea is the only one to touch it.
+type model struct {
+	opts  options.Options
+	theme theme.Theme
+	store *store.Store
+	log   *errlog.Log
+	snd   sounds
+	saver *saver
+	now   func() time.Time // replaced in tests
+	quit  func()           // asks Bubble Tea to stop, from places that cannot return a command
+
+	width, height int
+
+	text *source.Text // the user's own text, or nil
+	seed uint64
+	eng  *engine.Engine
+	test int // counts tests, so ticks from an old one can be told apart
+
+	resultPage screens.Screen // the last results page
+	resultTest int            // the test it belongs to
+	resultSeed uint64         // the words it had, for "repeat"
+
+	typing  *typing.Model
+	pages   []screens.Screen // open pages, the last one on top; none means the typing screen
+	palette screens.Screen   // nil when closed
+
+	ticking bool
+	fading  bool
+
+	held       map[rune]time.Time // letters that are down, and when they last arrived
+	sawRelease bool               // this terminal reports key releases
+
+	notice   string
+	noticeID int
+	crashed  bool
+}
+
+func newModel(o options.Options, st *store.Store, lg *errlog.Log, snd sounds, sv *saver, text *source.Text) *model {
+	m := &model{
+		opts:  o,
+		theme: theme.New(o.Icons, true),
+		store: st,
+		log:   lg,
+		snd:   snd,
+		saver: sv,
+		now:   time.Now,
+		quit:  func() {},
+		text:  text,
+		held:  map[rune]time.Time{},
+	}
+	m.typing = typing.New(o, m.theme)
+	m.newTest(rand.Uint64())
+	return m
+}
+
+// Init starts the timer that hides a notice shown at launch.
+func (m *model) Init() tea.Cmd {
+	return guard(m.hideNotice())
+}
+
+// Update handles one event. A crash is logged and ends the program cleanly.
+func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
+	defer func() {
+		if r := recover(); r != nil {
+			m.crash(r, debug.Stack())
+			next, cmd = m, tea.Quit
+		}
+	}()
+	return m, guard(m.handle(msg))
+}
+
+// View draws the screen. A crash is logged and ends the program cleanly.
+func (m *model) View() (v tea.View) {
+	defer func() {
+		if r := recover(); r != nil {
+			m.crash(r, debug.Stack())
+			v = tea.NewView("")
+			v.AltScreen = true
+			go m.quit()
+		}
+	}()
+	return m.view()
+}
+
+func (m *model) crash(value any, stack []byte) {
+	if !m.crashed {
+		m.crashed = true
+		m.log.Panic(value, stack)
+	}
+}
+
+func (m *model) handle(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.resize(msg.Width, msg.Height)
+		return nil
+	case tea.ColorProfileMsg:
+		m.setTheme(theme.New(m.opts.Icons, msg.Profile >= colorprofile.ANSI))
+		return nil
+	case tea.FocusMsg:
+		m.typing.SetFocused(true)
+	case tea.BlurMsg:
+		clear(m.held)
+		m.typing.SetFocused(false)
+	case tickMsg:
+		return m.tick(msg)
+	case fadeMsg:
+		m.fading = false
+		return m.fade()
+	case noticeMsg:
+		if msg.id == m.noticeID {
+			m.notice = ""
+		}
+		return nil
+	case savedMsg:
+		if msg.err == nil {
+			return nil
+		}
+		return m.showNotice("could not save " + msg.what) // the saver has logged it
+	case bestMsg:
+		return m.checkBest(msg)
+	case crashMsg:
+		m.crash(msg.value, msg.stack)
+		return tea.Quit
+	case tea.KeyReleaseMsg:
+		m.sawRelease = true
+		m.letGo(msg)
+		m.typing.Release(msg.Key())
+		return nil
+	case tea.KeyPressMsg:
+		return m.press(msg)
+	case tea.MouseClickMsg:
+		return m.click(msg)
+	}
+	// Everything else, such as pasted text, belongs to whatever is open.
+	return m.pass(msg)
+}
+
+func (m *model) press(msg tea.KeyPressMsg) tea.Cmd {
+	if msg.String() == "ctrl+c" {
+		return tea.Quit
+	}
+	repeat := m.isRepeat(msg)
+	if m.top() != nil {
+		return m.pass(msg)
+	}
+	switch msg.String() {
+	case "esc":
+		return m.open("palette", "")
+	case m.opts.RestartKey:
+		return m.restart()
+	}
+	if repeat {
+		return nil
+	}
+	return m.typeKey(msg)
+}
+
+// isRepeat says whether a letter key is being held down, and remembers the press.
+// Only letters count, because held backspace should keep deleting.
+func (m *model) isRepeat(msg tea.KeyPressMsg) bool {
+	if msg.Text == "" {
+		return false
+	}
+	if msg.Code == tea.KeyExtended { // an input method; different texts share this code
+		return msg.IsRepeat
+	}
+	now := m.now()
+	last, down := m.held[msg.Code]
+	m.held[msg.Code] = now
+	return msg.IsRepeat || m.sawRelease && down && now.Sub(last) < repeatWithin
+}
+
+// letGo forgets a key that was released. Some terminals call a shifted symbol " when it is
+// pressed and ' when it is released. A release that fits nothing is such a key, so then
+// everything is forgotten: better one extra letter than a lost one.
+func (m *model) letGo(msg tea.KeyReleaseMsg) {
+	_, plain := m.held[msg.Code]
+	_, shifted := m.held[msg.ShiftedCode]
+	if !plain && !shifted {
+		clear(m.held)
+		return
+	}
+	delete(m.held, msg.Code)
+	delete(m.held, msg.ShiftedCode)
+}
+
+// typeKey gives a key to the test.
+func (m *model) typeKey(msg tea.KeyPressMsg) tea.Cmd {
+	now := m.now()
+	outcome := engine.Ignored
+	switch msg.String() {
+	case "backspace":
+		outcome = m.eng.Backspace(now)
+	case "ctrl+backspace", "alt+backspace", "ctrl+w", "ctrl+h":
+		outcome = m.eng.DeleteWord(now)
+	default:
+		if msg.Text == "" {
+			return nil
+		}
+		// Nearly always one character. An input method can send several at once.
+		for _, r := range msg.Text {
+			if o := m.eng.Insert(r, now); o != engine.Ignored {
+				outcome = o
+			}
+		}
+	}
+	m.typing.Press(msg.Key(), outcome, now)
+	m.play(outcome)
+	if m.eng.State() == engine.Finished {
+		return m.finish()
+	}
+	return tea.Batch(m.nextTick(), m.fade())
+}
+
+func (m *model) play(outcome engine.Outcome) {
+	switch outcome {
+	case engine.Correct, engine.Deleted:
+		m.snd.Click()
+	case engine.Wrong:
+		if m.opts.SoundError {
+			m.snd.Error()
+		} else {
+			m.snd.Click()
+		}
+	}
+}
+
+// tick moves the clock on. Ticks of an earlier test are ignored.
+func (m *model) tick(msg tickMsg) tea.Cmd {
+	if msg.test != m.test {
+		return nil
+	}
+	m.ticking = false
+	if m.eng.State() == engine.Running && m.eng.Tick(m.now()) == engine.Finished {
+		return m.finish()
+	}
+	return m.nextTick()
+}
+
+// nextTick asks for one more tick while a test is running, and never for two at once.
+func (m *model) nextTick() tea.Cmd {
+	if m.ticking || m.eng.State() != engine.Running {
+		return nil
+	}
+	m.ticking = true
+	wait := tickEvery
+	if m.eng.Live(m.now()).Total == 0 { // a timed test should end on time
+		wait = min(wait, m.eng.Live(m.now()).Remaining)
+	}
+	test := m.test
+	return tea.Tick(max(wait, time.Millisecond), func(time.Time) tea.Msg { return tickMsg{test} })
+}
+
+// fade asks to be woken when the next lit key goes out.
+func (m *model) fade() tea.Cmd {
+	if m.fading {
+		return nil
+	}
+	wait, ok := m.typing.NextFade(m.now())
+	if !ok {
+		return nil
+	}
+	m.fading = true
+	return tea.Tick(max(wait, 5*time.Millisecond), func(time.Time) tea.Msg { return fadeMsg{} })
+}
+
+// restart begins a new test. The user's own text starts again from the top.
+func (m *model) restart() tea.Cmd {
+	m.newTest(rand.Uint64())
+	return nil
+}
+
+// newTest replaces the test. The same seed gives the same words.
+func (m *model) newTest(seed uint64) {
+	cfg := engine.Config{Stop: stopOnError(m.opts.StopOnError)}
+	var src engine.WordSource
+	name := ""
+	switch {
+	case m.text != nil:
+		cfg.Mode, src, name = engine.ModeText, source.NewWords(*m.text), m.text.Name
+	case m.opts.Mode == "words":
+		cfg.Mode, cfg.Limit = engine.ModeWords, m.opts.Words
+		src = m.words(seed, cfg.Limit)
+	default:
+		cfg.Mode, cfg.Limit = engine.ModeTime, m.opts.Time
+		src = m.words(seed, 0)
+	}
+	eng, err := engine.New(cfg, src)
+	if err != nil {
+		// Options are always checked before they get here, so this is a bug.
+		panic(fmt.Errorf("start a test: %w", err))
+	}
+	m.eng, m.seed = eng, seed
+	m.test++
+	m.ticking = false
+	m.typing.SetTextName(name)
+	m.typing.Reset()
+}
+
+func (m *model) words(seed uint64, total int) engine.WordSource {
+	return words.New(words.Config{
+		Punctuation: m.opts.Punctuation,
+		Numbers:     m.opts.Numbers,
+		Total:       total,
+	}, seed)
+}
+
+func stopOnError(value string) engine.StopOnError {
+	switch value {
+	case "letter":
+		return engine.StopLetter
+	case "word":
+		return engine.StopWord
+	}
+	return engine.StopOff
+}
+
+// finish shows the results and saves a new best.
+func (m *model) finish() tea.Cmd {
+	r := m.eng.Result()
+	data := screens.ResultData{Result: r, Options: m.opts}
+	var save tea.Cmd
+	if r.Config.Mode == engine.ModeText {
+		if m.text != nil {
+			data.TextName = m.text.Name
+		}
+	} else {
+		key := store.Key(m.opts.Mode, r.Config.Limit, m.opts.Punctuation, m.opts.Numbers)
+		old, had := m.store.Best(key)
+		data.BestWPM = old.WPM
+		if r.Validity == engine.Valid {
+			data.IsBest = !had || r.WPM > old.WPM || r.WPM == old.WPM && r.Accuracy > old.Accuracy
+			best := store.Best{WPM: r.WPM, Raw: r.Raw, Accuracy: r.Accuracy, Consistency: r.Consistency, At: m.now()}
+			save = m.saveBest(key, best)
+		}
+	}
+	m.log.Error("sound", m.snd.Err())
+	m.palette = nil
+	m.pages = nil
+	m.resultTest, m.resultSeed = m.test, m.seed
+	m.resultPage = screens.NewResults(data, m.theme)
+	return tea.Batch(save, m.push(m.resultPage))
+}
+
+// save runs fn in the background, after everything asked for before it.
+func (m *model) save(what string, fn func() error) tea.Cmd {
+	done := m.saver.add(what, fn)
+	return func() tea.Msg { return savedMsg{what, <-done} }
+}
+
+func (m *model) saveBest(key string, best store.Best) tea.Cmd {
+	msg := bestMsg{test: m.test}
+	done := m.saver.add("your best", func() (err error) {
+		msg.isBest, msg.previous, err = m.store.Submit(key, best)
+		return err
+	})
+	return func() tea.Msg {
+		msg.err = <-done
+		return msg
+	}
+}
+
+// checkBest corrects the results page when the saved file knew a better best.
+func (m *model) checkBest(msg bestMsg) tea.Cmd {
+	if msg.err != nil {
+		return m.showNotice("could not save your best")
+	}
+	if msg.test != m.resultTest {
+		return nil // a newer test has finished since
+	}
+	_, cmd := m.resultPage.Update(screens.BestChecked{IsBest: msg.isBest, BestWPM: msg.previous.WPM})
+	return cmd
+}
+
+// top is what gets the keys: the palette, a page, or nil for the typing screen.
+func (m *model) top() screens.Screen {
+	if m.palette != nil {
+		return m.palette
+	}
+	return m.page()
+}
+
+func (m *model) page() screens.Screen {
+	if len(m.pages) == 0 {
+		return nil
+	}
+	return m.pages[len(m.pages)-1]
+}
+
+func (m *model) push(s screens.Screen) tea.Cmd {
+	s.SetSize(m.width, m.height)
+	m.pages = append(m.pages, s)
+	return s.Init()
+}
+
+// pass gives a message to whatever is open and carries out what it asks for.
+func (m *model) pass(msg tea.Msg) tea.Cmd {
+	s := m.top()
+	if s == nil {
+		return nil
+	}
+	actions, cmd := s.Update(msg)
+	return tea.Batch(append(m.doAll(actions), cmd)...)
+}
+
+func (m *model) doAll(actions []ui.Action) []tea.Cmd {
+	cmds := make([]tea.Cmd, 0, len(actions)+1)
+	for _, a := range actions {
+		cmds = append(cmds, m.do(a))
+	}
+	return cmds
+}
+
+func (m *model) do(a ui.Action) tea.Cmd {
+	switch a.Kind {
+	case ui.Close:
+		if m.palette != nil {
+			m.palette = nil
+		} else if len(m.pages) > 0 {
+			m.pages = m.pages[:len(m.pages)-1]
+		}
+	case ui.Set:
+		o := m.opts
+		if err := o.Set(a.ID, a.Value); err != nil {
+			m.log.Error("change an option", err)
+			return m.showNotice(err.Error())
+		}
+		if m.text != nil && (a.ID == "mode" || a.ID == "time" || a.ID == "words") {
+			// Picking a test type leaves the user's own text, even if it is the type
+			// that was already set.
+			m.text = nil
+			m.newTest(rand.Uint64())
+		}
+		return m.setOptions(o)
+	case ui.Look:
+		if a.ID == "single" {
+			return m.setOptions(options.SingleLineLook(m.opts))
+		}
+		return m.setOptions(options.DefaultLook(m.opts))
+	case ui.Restart:
+		m.pages, m.palette = nil, nil
+		return m.restart()
+	case ui.Repeat:
+		m.pages, m.palette = nil, nil
+		m.newTest(m.resultSeed)
+	case ui.Open:
+		return m.open(a.ID, a.Value)
+	case ui.Quit:
+		return tea.Quit
+	}
+	return nil
+}
+
+// open shows a screen. A running test is thrown away, so nobody can pause to think.
+func (m *model) open(id, option string) tea.Cmd {
+	if m.eng.State() == engine.Running {
+		m.newTest(rand.Uint64())
+	}
+	switch id {
+	case "palette":
+		if option != "" {
+			m.palette = screens.NewPaletteAt(m.opts, option, m.theme)
+		} else {
+			m.palette = screens.NewPalette(m.opts, m.theme)
+		}
+		m.palette.SetSize(m.width, m.height)
+		return m.palette.Init()
+	case "settings":
+		return m.push(screens.NewSettings(m.opts, m.theme))
+	case "help":
+		return m.push(screens.NewHelp(m.opts, m.theme))
+	}
+	return nil
+}
+
+// setOptions puts new settings to use at once and saves them.
+func (m *model) setOptions(o options.Options) tea.Cmd {
+	old := m.opts
+	m.opts = o
+	if o.Icons != old.Icons {
+		m.setTheme(theme.New(o.Icons, m.theme.Colour))
+	}
+	m.typing.SetOptions(o)
+	m.snd.Set(o.SoundClick, o.SoundError, o.Volume)
+	if changesTest(old, o) || m.eng.State() == engine.Running {
+		m.newTest(rand.Uint64())
+	}
+	cmds := []tea.Cmd{m.save("settings", func() error { return m.store.SaveOptions(o) })}
+	for _, p := range m.pages {
+		_, cmd := p.Update(o)
+		cmds = append(cmds, cmd)
+	}
+	return tea.Batch(cmds...)
+}
+
+// changesTest says whether the options that shape a test are different.
+func changesTest(a, b options.Options) bool {
+	for _, s := range options.Specs() {
+		if (s.Group == "test" || s.Group == "behaviour") && a.Get(s.ID) != b.Get(s.ID) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *model) setTheme(t theme.Theme) {
+	m.theme = t
+	m.typing.SetTheme(t)
+	for _, p := range m.pages {
+		p.SetTheme(t)
+	}
+	if m.palette != nil {
+		m.palette.SetTheme(t)
+	}
+}
+
+func (m *model) resize(w, h int) {
+	m.width, m.height = max(w, 0), max(h, 0)
+	m.typing.SetSize(m.width, m.height)
+	for _, p := range m.pages {
+		p.SetSize(m.width, m.height)
+	}
+	if m.palette != nil {
+		m.palette.SetSize(m.width, m.height)
+	}
+}
+
+func (m *model) click(msg tea.MouseClickMsg) tea.Cmd {
+	if msg.Button != tea.MouseLeft || m.tooSmall() {
+		return nil
+	}
+	if m.palette != nil {
+		f := m.palette.Frame()
+		x, y := m.palettePosition(f.Content)
+		x, y = msg.X-x, msg.Y-y
+		if a, ok := ui.Hit(f.Zones, x, y); ok {
+			return m.pass(a)
+		}
+		if x < 0 || y < 0 || x >= lipgloss.Width(f.Content) || y >= lipgloss.Height(f.Content) {
+			m.palette = nil // a click beside the box closes it
+		}
+		return nil
+	}
+	a, ok := ui.Hit(m.frame().Zones, msg.X, msg.Y)
+	if !ok {
+		return nil
+	}
+	if m.page() != nil {
+		return m.pass(a)
+	}
+	return m.do(a)
+}
+
+func (m *model) showNotice(text string) tea.Cmd {
+	m.notice = text
+	m.noticeID++
+	return m.hideNotice()
+}
+
+func (m *model) hideNotice() tea.Cmd {
+	if m.notice == "" {
+		return nil
+	}
+	id := m.noticeID
+	return tea.Tick(noticeTime, func(time.Time) tea.Msg { return noticeMsg{id} })
+}
+
+func (m *model) tooSmall() bool { return m.width < minWidth || m.height < minHeight }
+
+// frame draws whatever is under the palette.
+func (m *model) frame() ui.Frame {
+	if p := m.page(); p != nil {
+		return p.Frame()
+	}
+	return m.typing.Frame(m.eng, m.now())
+}
+
+func (m *model) palettePosition(box string) (x, y int) {
+	x = max(0, (m.width-lipgloss.Width(box))/2)
+	y = max(0, (m.height-paletteHeight)/2)
+	return x, min(y, max(0, m.height-lipgloss.Height(box)))
+}
+
+func (m *model) view() tea.View {
+	v := tea.NewView("")
+	v.AltScreen = true
+	v.ReportFocus = true
+	v.WindowTitle = "slyde"
+	v.MouseMode = tea.MouseModeCellMotion
+	v.KeyboardEnhancements.ReportEventTypes = true
+	if m.width <= 0 || m.height <= 0 {
+		return v
+	}
+	if m.tooSmall() {
+		text := lipgloss.NewStyle().MaxWidth(m.width).Render("make the window bigger")
+		v.Content = lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, text)
+		return v
+	}
+	f := m.frame()
+	content, cursor := f.Content, f.Cursor
+	if m.palette != nil {
+		box := m.palette.Frame()
+		x, y := m.palettePosition(box.Content)
+		content = lipgloss.NewCompositor(
+			lipgloss.NewLayer(content),
+			lipgloss.NewLayer(box.Content).X(x).Y(y).Z(1),
+		).Render()
+		cursor = nil
+		if box.Cursor != nil {
+			moved := *box.Cursor
+			moved.X += x
+			moved.Y += y
+			cursor = &moved
+		}
+	}
+	if m.notice != "" {
+		content = m.withNotice(content)
+	}
+	v.Content, v.Cursor = content, cursor
+	return v
+}
+
+// withNotice puts a short message on the last row.
+func (m *model) withNotice(content string) string {
+	lines := strings.Split(content, "\n")
+	text := m.theme.Accent.MaxWidth(m.width).Render(m.notice)
+	lines[len(lines)-1] = lipgloss.PlaceHorizontal(m.width, lipgloss.Center, text)
+	return strings.Join(lines, "\n")
+}
