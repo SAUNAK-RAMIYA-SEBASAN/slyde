@@ -13,6 +13,7 @@ A small, cosy, offline monkeytype for the terminal. Go and Bubble Tea v2. GPL-3.
 6. **No deprecated APIs.** Check `docs/LIBRARIES.md`, then `go doc <package>.<name>` for the version in `go.mod`. Do not rely on memory; much of what is written online is for v1.
 7. **No new dependency** without the lead's approval.
 8. No network code, no `os/exec`, no cgo in slyde.
+9. **Run one heavy job at a time**: tests, race tests, builds, code checkers or screen recording. This counts for all workers together. Check free memory first, and limit the processor use: `GOMAXPROCS=2 go test -p 1 ./...`.
 
 ## Where things are
 

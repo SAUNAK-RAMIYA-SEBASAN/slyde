@@ -176,7 +176,12 @@ func TestDamagedFileBehindALink(t *testing.T) {
 	write(t, dotfiles, settingsName, "damaged")
 	link(t, real, filepath.Join(config, settingsName))
 	s := open(t, config)
-	if _, err := s.LoadOptions(); err == nil || !strings.Contains(err.Error(), real+".bad") {
+	// The temp folder may have a second spelling, such as RUNNER~1 on Windows.
+	shown, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LoadOptions(); err == nil || !strings.Contains(err.Error(), shown+".bad") {
 		t.Errorf("the error does not say where the file went: %v", err)
 	}
 	if b, _ := os.ReadFile(real + ".bad"); string(b) != "damaged" {

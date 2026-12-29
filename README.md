@@ -24,7 +24,7 @@ slyde uses your terminal's theme and font, so it already looks like the rest of 
   <img src="assets/typing.gif" alt="a ten word test in slyde, and its results" width="820">
 </p>
 
-<p align="center"><a href="assets/demo.webm">▶ Hear the keyboard sounds in a short video</a></p>
+<p align="center">Turn your sound on for this one, and hear the keys:</p>
 
 [demo.webm](https://github.com/user-attachments/assets/abb869c5-50e8-452b-884b-1188b464385c)
 
@@ -42,23 +42,54 @@ slyde uses your terminal's theme and font, so it already looks like the rest of 
 
 ## Install
 
-**With Go** (1.27.5 or newer):
+Once it is installed, type `slyde` in any terminal, from any folder on any drive.
+
+### With Go (1.27.5 or newer)
 
 ```
 go install github.com/SAUNAK-RAMIYA-SEBASAN/slyde@latest
 ```
 
-**Without Go:** download the file for your system from the [releases page](https://github.com/SAUNAK-RAMIYA-SEBASAN/slyde/releases), unpack it, and put `slyde` in a folder on your `PATH`. `checksums.txt` lets you check the download. The files are not signed, so Windows or macOS may ask you to confirm the first time.
+Then open a new terminal and run `slyde`. If your terminal can't find it, Go's `bin` folder is not on your `PATH` yet:
 
-**From the source:**
+- **Windows:** add `%USERPROFILE%\go\bin` to your `PATH`, as in step 3 below.
+- **macOS and Linux:** add this line to `~/.zshrc` or `~/.bashrc`, then open a new terminal:
+
+  ```
+  export PATH="$PATH:$(go env GOPATH)/bin"
+  ```
+
+### Without Go
+
+Download the file for your system from the [releases page](https://github.com/SAUNAK-RAMIYA-SEBASAN/slyde/releases) and unpack it. `amd64` is for Intel and AMD processors, `arm64` is for ARM ones such as Apple's M series.
+
+**Windows**
+
+1. Make a folder that can stay, such as `C:\Tools\slyde`, and put `slyde.exe` in it.
+2. Open the Start menu, type "environment variables" and open **Edit environment variables for your account**.
+3. Select **Path**, then **Edit**, then **New**. Enter the folder, and press **OK** in both windows.
+4. Open a new terminal and run `slyde`.
+
+**macOS and Linux**
+
+In the unpacked folder, run:
+
+```
+sudo mkdir -p /usr/local/bin
+sudo install -m 755 slyde /usr/local/bin/slyde
+```
+
+Then run `slyde`.
+
+The files are not signed, so Windows or macOS may stop slyde the first time. On Windows, choose **More info**, then **Run anyway**. On macOS, open **System Settings**, then **Privacy & Security**, and choose **Open Anyway**. You can check a download against `checksums.txt` first.
+
+### From the source
 
 ```
 git clone https://github.com/SAUNAK-RAMIYA-SEBASAN/slyde
 cd slyde
 go install .
 ```
-
-Then run `slyde`.
 
 ## Keys
 
@@ -114,6 +145,8 @@ Settings, personal bests and the error log are plain files on your computer. The
 ## Private and safe
 
 slyde has no network code and never starts other programs. What you type is never saved or logged.
+
+**Found a security problem?** Please [report it privately](https://github.com/SAUNAK-RAMIYA-SEBASAN/slyde/security/advisories/new), not in a public issue. [SECURITY.md](SECURITY.md) says what to include.
 
 ## Build and test
 

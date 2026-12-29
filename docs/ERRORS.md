@@ -14,12 +14,12 @@ Newest first. Copy this form:
 - **Next time:**
 ```
 
-## 2026-12-29: the user's computer froze
-- **Who:** lead
-- **What happened:** the computer stopped responding and the user had to force a restart.
-- **Cause:** not proven. Most likely too much at once: tests on Windows, race tests in WSL, builds, screen recording, and a reviewer that built and tested at the same time.
-- **Fix:** one heavy job at a time, with `GOMAXPROCS=2 go test -p 1`, after a look at the free memory.
-- **Next time:** the same rule holds for every worker.
+## 2026-12-29: four tests failed only on GitHub's Windows machine
+- **Who:** lead, from the first CI run
+- **What happened:** one test compared a folder name, and three needed a file that can't be read.
+- **Cause:** the temp folder there has two spellings, `RUNNER~1` and `runneradmin`. And opening a file without sharing did not stop reading there; why is not known.
+- **Fix:** compare with the name from `filepath.EvalSymlinks`. `block` also locks the contents of the file, and fails by itself if the file can still be read.
+- **Next time:** run the tests once with `TMP` set to a short folder name. A test helper must check that it did its job.
 
 ## 2026-12-29: sound could go over the network
 - **Who:** found by the security review
