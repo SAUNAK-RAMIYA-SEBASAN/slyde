@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 // Package options holds every setting slyde has, in one list.
 // The palette, the settings page and the saved file are all built from it.
 package options
@@ -238,15 +242,15 @@ func (o Options) Normalized() (fixed Options, badIDs []string) {
 	return fixed, badIDs
 }
 
-// SingleLineLook switches to one moving line, word highlight and stop on letter.
+// SingleLineLook switches to one moving line and word highlight.
 func SingleLineLook(o Options) Options {
-	o.LineMode, o.Highlight, o.StopOnError = "tape_letter", "word", "letter"
+	o.LineMode, o.Highlight = "tape_letter", "word"
 	return o
 }
 
-// DefaultLook puts back the three settings that SingleLineLook changes.
+// DefaultLook puts back the two settings that SingleLineLook changes.
 func DefaultLook(o Options) Options {
 	d := Default()
-	o.LineMode, o.Highlight, o.StopOnError = d.LineMode, d.Highlight, d.StopOnError
+	o.LineMode, o.Highlight = d.LineMode, d.Highlight
 	return o
 }

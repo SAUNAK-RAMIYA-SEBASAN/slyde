@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 // Package typing draws the typing screen: the words, the caret and everything around them.
 package typing
 
@@ -136,6 +140,9 @@ func (m *Model) Frame(e *engine.Engine, now time.Time) ui.Frame {
 	if p.hints >= 0 && !hidden(m.o.Hints) {
 		m.drawHints(s, p.hints)
 	}
+	if !s.started && !p.dropped {
+		m.drawDots(s) // last, because they only take rows that are still empty
+	}
 	return ui.Frame{Content: m.c.String(&m.pens), Cursor: m.cursor(s, x, y), Zones: s.zones}
 }
 
@@ -191,7 +198,8 @@ func (m *Model) drawTooSmall() {
 // plan holds the row of each part, or -1 for a part that is not shown.
 type plan struct {
 	header, bar, status, words, keymap, hints int
-	lines                                     int // lines of words
+	lines                                     int  // lines of words
+	dropped                                   bool // a part had no room
 }
 
 // plan depends on the window and the options, never on whether the test has started.
@@ -199,6 +207,7 @@ type plan struct {
 func (m *Model) plan(s *scene) plan {
 	header, bar, keymap, hints := true, m.o.Bar != "off", m.o.Keymap != "off", m.o.Hints != "off"
 	least, most := m.linesWanted(s)
+	dropped := false
 
 	// around counts every row but the words, with gap rows between the parts.
 	around := func(gap int) int {
@@ -219,6 +228,7 @@ func (m *Model) plan(s *scene) plan {
 	}
 	for _, part := range []*bool{&hints, &keymap, &bar, &header} {
 		if around(1)+least*s.rowsPer > s.h {
+			dropped = dropped || *part // not if an option turned it off
 			*part = false
 		}
 	}
@@ -228,7 +238,7 @@ func (m *Model) plan(s *scene) plan {
 		gap = 2
 	}
 
-	p := plan{header: -1, bar: -1, keymap: -1, hints: -1, lines: lines}
+	p := plan{header: -1, bar: -1, keymap: -1, hints: -1, lines: lines, dropped: dropped}
 	height := around(gap) + lines*s.rowsPer
 	y := (s.h - height) / 2
 	if header {

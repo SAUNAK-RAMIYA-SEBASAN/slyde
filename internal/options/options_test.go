@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package options
 
 import (
@@ -96,11 +100,16 @@ func TestNormalized(t *testing.T) {
 func TestLooks(t *testing.T) {
 	o := Default()
 	o.Volume = 70
-	s := SingleLineLook(o)
-	if s.LineMode != "tape_letter" || s.Highlight != "word" || s.StopOnError != "letter" || s.Volume != 70 {
-		t.Errorf("single line look: %+v", s)
-	}
-	if DefaultLook(s) != o {
-		t.Error("default look did not restore the options")
+	for _, stop := range []string{"off", "letter", "word"} {
+		o.StopOnError = stop // the user's choice, which a look must not change
+		want := o
+		want.LineMode, want.Highlight = "tape_letter", "word"
+		s := SingleLineLook(o)
+		if s != want {
+			t.Errorf("single line look: %+v", s)
+		}
+		if DefaultLook(s) != o {
+			t.Errorf("default look did not restore the options, stop on error %s", stop)
+		}
 	}
 }

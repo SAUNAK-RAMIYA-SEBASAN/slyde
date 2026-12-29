@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package screens
 
 import (
@@ -59,17 +63,18 @@ func (r *row) WithWidth(width int) huh.Field {
 func (r *row) View() string {
 	t := r.s.t
 	name := t.Main.Render(ansi.Truncate(r.spec.Title, r.s.titleWidth(), "…"))
-	value := ansi.Truncate(r.shown(), r.s.valueWidth(), "…")
+	dot := dot(t, r.spec.ID, *r.value)
+	value := ansi.Truncate(r.shown(), r.s.valueWidth()-lipgloss.Width(dot), "…")
 	switch {
 	case !r.focused || r.s.onGroups:
 		name = t.Text.Render(ansi.Truncate(r.spec.Title, r.s.titleWidth(), "…"))
-		value = t.Sub.Render(value)
+		value = dot + t.Sub.Render(value)
 	case r.spec.Kind == options.KindInt:
 		// huh fills the whole column. Keep only the number and the cell for the cursor.
 		cells := min(lipgloss.Width(*r.value)+1, r.s.valueWidth())
 		value = t.Accent.Render("[") + ansi.Truncate(r.Field.View(), cells, "") + t.Accent.Render("]")
 	default:
-		value = t.Accent.Render("‹ ") + t.Main.Render(value) + t.Accent.Render(" ›")
+		value = t.Accent.Render("‹ ") + dot + t.Main.Render(value) + t.Accent.Render(" ›")
 	}
 	// Names touch the left edge and values the right edge, so the page is always equally wide.
 	gap := max(0, r.s.blockWidth()-lipgloss.Width(name)-lipgloss.Width(value))
@@ -260,7 +265,7 @@ func (s *settings) Update(msg tea.Msg) ([]ui.Action, tea.Cmd) {
 		if s.onGroups || s.focusedRow().spec.Kind != options.KindInt {
 			return nil, nil
 		}
-		return nil, s.send(tea.PasteMsg{Content: strings.TrimSpace(clean(msg.Content))})
+		return nil, s.send(tea.PasteMsg{Content: strings.TrimSpace(Clean(msg.Content))})
 	case tea.KeyPressMsg:
 		return s.key(msg)
 	}
@@ -270,6 +275,7 @@ func (s *settings) Update(msg tea.Msg) ([]ui.Action, tea.Cmd) {
 // key decides first and lets huh see only what changes a value. huh's own way of moving on
 // would close the form after the last field.
 func (s *settings) key(msg tea.KeyPressMsg) ([]ui.Action, tea.Cmd) {
+	msg.Text = Clean(msg.Text)
 	number := s.focusedRow().spec.Kind == options.KindInt
 	previous, next := (s.page+len(s.pages)-1)%len(s.pages), (s.page+1)%len(s.pages)
 	switch msg.String() {

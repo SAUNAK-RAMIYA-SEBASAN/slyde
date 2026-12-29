@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package typing
 
 import (
@@ -161,6 +165,21 @@ func (m *Model) drawHints(s *scene, y int) {
 		joinItems("     ", restart, hint("esc", "command palette")),
 		joinItems("  ", restart, hint("esc", "palette")),
 	)
+}
+
+// drawDots shows the terminal's colours, only to look at. The last row stays free for messages.
+func (m *Model) drawDots(s *scene) {
+	y := s.h - 2
+	for _, c := range m.c.cells[(y-1)*s.w : (y+1)*s.w] {
+		if c != blank {
+			return
+		}
+	}
+	var dots [][]item
+	for i := range min(len(m.t.Dots), dotCount) {
+		dots = append(dots, []item{{text: m.t.Icons.Dot, st: stDot + style(i)}})
+	}
+	m.drawCentred(s, y, joinItems(" ", dots...))
 }
 
 // drawStatus fills the row above the words: what the test is before it starts, the counter after.

@@ -1,0 +1,24 @@
+slyde, a minimal, offline typing test for your terminal
+https://github.com/SAUNAK-RAMIYA-SEBASAN/slyde
+
+Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+
+slyde is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License, version 3, as published by the Free Software Foundation.
+It comes without any warranty. The full text is in the file LICENSE.
+
+Additional term under section 7(b) of the GNU General Public License, version 3, for the
+source files that point to this notice: you must preserve this author attribution in that
+material, and in the Appropriate Legal Notices displayed by works containing it:
+
+  slyde, Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+  https://github.com/SAUNAK-RAMIYA-SEBASAN/slyde
+
+The following is not covered by that term. It belongs to the monkeytype authors and is
+used under the GNU General Public License, version 3
+(https://github.com/monkeytypegame/monkeytype):
+  internal/words/english.txt
+  internal/sound/assets/
+
+The libraries inside the slyde program have their own licences, listed in
+THIRD_PARTY_LICENSES.txt.

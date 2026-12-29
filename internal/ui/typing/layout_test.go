@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package typing
 
 import (
@@ -8,6 +12,7 @@ import (
 
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/options"
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/ui"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/ui/theme"
 )
 
 var lineModes = []string{"wrap", "tape_letter", "tape_word"}
@@ -235,7 +240,8 @@ func checkTape(t *testing.T, r *rig, words []string) {
 	cur := s.cur
 	at := f.Cursor.X - len(r.e.Word(cur).Typed)
 
-	// Work out what should be there, and which words are outermost.
+	// Work out what should be there, and which words are
+	// outermost while more follow them.
 	want, dim := []byte(strings.Repeat(" ", s.w)), make([]bool, s.w)
 	place := func(i, x int, faint bool) {
 		copy(want[x:], words[i])
@@ -248,12 +254,12 @@ func checkTape(t *testing.T, r *rig, words []string) {
 	fitsBefore := func(i, end int) bool { return i >= 0 && end-len(words[i]) >= from }
 	for i, x := cur+1, at+len(words[cur])+1; fitsAfter(i, x); i++ {
 		next := x + len(words[i]) + 1
-		place(i, x, !fitsAfter(i+1, next))
+		place(i, x, i+1 < len(words) && !fitsAfter(i+1, next))
 		x = next
 	}
 	for i, end := cur-1, at-1; fitsBefore(i, end); i-- {
 		x := end - len(words[i])
-		place(i, x, !fitsBefore(i-1, x-1))
+		place(i, x, i > 0 && !fitsBefore(i-1, x-1))
 		end = x - 1
 	}
 	if row != string(want) {
@@ -346,5 +352,111 @@ func TestLiveColours(t *testing.T) {
 		if cell.r == 'w' && cell.st != stMain || cell.r == '%' && cell.st != stGood {
 			t.Errorf("%q has style %d", cell.r, cell.st)
 		}
+	}
+}
+
+const sixDots = "● ● ● ● ● ●"
+
+func TestDotsAtEverySize(t *testing.T) {
+	looks := map[string]func(*options.Options){
+		"default":   func(o *options.Options) { o.Bar, o.Hints = "always", "always" },
+		"all lines": func(o *options.Options) { o.Mode, o.Lines, o.TypoDisplay = "words", 0, "below" },
+		"tape":      func(o *options.Options) { o.LineMode, o.Keymap = "tape_word", "off" },
+	}
+	for name, change := range looks {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			idle := newRig(t, with(change), sampleText, 80, 24)
+			without := newRig(t, with(change), sampleText, 80, 24) // the same screen, but no dots
+			look := theme.New("unicode", "cyan", true)
+			look.Dots = nil
+			without.m.SetTheme(look)
+			running := newRig(t, with(change), sampleText, 80, 24)
+			running.key('l')
+			for height := 6; height <= 60; height++ { // every width was tried once; this is quicker
+				seen := 0
+				for width := 30; width <= 220; width += 5 {
+					for _, r := range []*rig{idle, without, running} {
+						r.m.SetSize(width, height)
+					}
+					f, bare := idle.m.Frame(idle.e, start), without.m.Frame(without.e, start)
+					got, want := plain(f), plain(bare)
+					all := strings.Join(want, "\n")
+					complete := strings.Contains(all, "slyde") && strings.Contains(all, " | ") &&
+						strings.Contains(all, "restart") && (idle.m.o.Keymap == "off" || strings.Contains(all, "───"))
+					if complete && strings.TrimSpace(want[height-2]+want[height-3]) == "" {
+						left := (width - 11) / 2
+						want[height-2] = strings.Repeat(" ", left) + sixDots + strings.Repeat(" ", width-11-left)
+						seen++
+					}
+					if strings.Join(got, "\n") != strings.Join(want, "\n") {
+						t.Fatalf("%dx%d: got\n%s\nwant\n%s", width, height, strings.Join(got, "\n"), strings.Join(want, "\n"))
+					}
+					if strings.Contains(got[height-1], "●") || len(f.Zones) != len(bare.Zones) {
+						t.Fatalf("%dx%d: dots on the last row, or clickable", width, height)
+					}
+					checkStart(t, f, running.m.Frame(running.e, running.now), idle.m.plan(idle.m.newScene(idle.e, start)))
+				}
+				if height == 6 && seen > 0 || height > 40 && seen == 0 {
+					t.Errorf("height %d: dots at %d widths", height, seen)
+				}
+			}
+		})
+	}
+}
+
+// checkStart compares the screen before and after the first key. Rows may empty, and the
+// counter replaces the status line, but nothing may move.
+func checkStart(t *testing.T, idle, running ui.Frame, p plan) {
+	t.Helper()
+	before, after := plain(idle), plain(running)
+	if strings.Contains(running.Content, "●") {
+		t.Fatal("the dots are still there while typing")
+	}
+	if idle.Cursor.Y != running.Cursor.Y {
+		t.Fatalf("the caret went from row %d to %d", idle.Cursor.Y, running.Cursor.Y)
+	}
+	for y := range before {
+		if y != p.status && before[y] != after[y] && strings.TrimSpace(after[y]) != "" {
+			t.Fatalf("row %d of %d changed:\n%s\n%s", y, len(before), before[y], after[y])
+		}
+	}
+}
+
+// Review finding 13: at 12 rows the dots came back, because the keymap had made room.
+func TestDotsGoFirst(t *testing.T) {
+	for _, keymap := range []string{"react", "off"} {
+		r := newRig(t, with(func(o *options.Options) { o.Keymap = keymap }), sampleText, 80, 24)
+		shown := false
+		for height := 6; height <= 60; height++ {
+			r.m.SetSize(80, height)
+			all := strings.Join(plain(r.frame()), "\n")
+			dots := strings.Contains(all, sixDots)
+			if shown && !dots {
+				t.Errorf("keymap %s: the dots are gone again at %d rows", keymap, height)
+			}
+			if dots && (!strings.Contains(all, "restart") || keymap != "off" && !strings.Contains(all, "q  w  e")) {
+				t.Errorf("keymap %s: dots at %d rows, but another part is missing", keymap, height)
+			}
+			shown = dots
+		}
+		if !shown {
+			t.Errorf("keymap %s: no dots at all", keymap)
+		}
+	}
+}
+
+func TestDotColours(t *testing.T) {
+	r := newRig(t, options.Default(), sampleText, 80, 24)
+	f := r.frame()
+	row := strings.Split(f.Content, "\n")[22]
+	for _, d := range r.m.t.Dots {
+		if !strings.Contains(row, d.Style.Render("●")) {
+			t.Errorf("no dot like %q in %q", d.Style.Render("●"), row)
+		}
+	}
+	r.m.SetTheme(theme.New("unicode", "cyan", false))
+	if strings.Contains(r.frame().Content, "●") {
+		t.Error("dots without colour")
 	}
 }

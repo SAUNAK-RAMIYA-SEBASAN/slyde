@@ -1,5 +1,8 @@
 
 
+                                                      slyde 1.2.3
+                                    a minimal, offline typing test for your terminal
+                                                free software · gpl-3.0
 
                       keys
                       enter                  new test
@@ -31,10 +34,7 @@
                       monkeytype             the idea, word list and sounds (gpl-3.0)
                       charm                  bubble tea, lip gloss, bubbles, huh and log
                       oto                    sound output
-                      slyde                  free software, gpl-3.0
 
                                                        esc close
-
-
 
 

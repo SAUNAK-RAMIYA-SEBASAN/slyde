@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package screens
 
 import (
@@ -84,7 +88,7 @@ func TestReview3LongCharacterCounts(t *testing.T) {
 
 func TestReview4EscapeCodesInPaths(t *testing.T) {
 	t.Setenv("SLYDE_HOME", "/tmp/\x1b]0;evil\x07x\u009b31m")
-	h := NewHelp(options.Default(), testTheme())
+	h := NewHelp(options.Default(), "1.2.3", testTheme())
 	h.SetSize(120, 60)
 	content := h.Frame().Content
 	if strings.Contains(content, "evil") || strings.ContainsAny(content, "\x07\u009b") || strings.Contains(content, "\x1b]") {

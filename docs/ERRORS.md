@@ -14,6 +14,32 @@ Newest first. Copy this form:
 - **Next time:**
 ```
 
+## 2026-12-29: the user's computer froze
+- **Who:** lead
+- **What happened:** the computer stopped responding and the user had to force a restart.
+- **Cause:** not proven. Most likely too much at once: tests on Windows, race tests in WSL, builds, screen recording, and a reviewer that built and tested at the same time.
+- **Fix:** one heavy job at a time, with `GOMAXPROCS=2 go test -p 1`, after a look at the free memory.
+- **Next time:** the same rule holds for every worker.
+
+## 2026-12-29: sound could go over the network
+- **Who:** found by the security review
+- **What happened:** on Linux the sound library connects to the server in `PULSE_SERVER`, which can be another computer.
+- **Fix:** `stayLocal` in `internal/sound` keeps only socket files.
+- **Next time:** for "never goes online", check which settings the libraries read.
+
+## 2026-12-29: a library started tmux behind our back
+- **Who:** found by the security review, cause completed by the lead
+- **What happened:** inside tmux, starting slyde ran `tmux info` and waited for it without a limit. If tmux did not answer, slyde never started.
+- **Cause:** `colorprofile` asks tmux about colours. Bubble Tea calls it, and lipgloss calls it while it is loaded, before `main`. We had only checked our own code for `os/exec`.
+- **Fix:** `internal/notmux` hides `TMUX` and loads before both. A test runs the program with a fake `tmux`.
+- **Next time:** "starts no programs" is about the whole program. Search the libraries for `exec.Command` too, also in package variables.
+
+## 2026-12-29: text from outside reached the terminal by side doors
+- **Who:** found by the security review
+- **What happened:** pasted text and the help page were cleaned, but the text of a key press and the log path in an error message were not. A named pipe in place of the log stopped slyde from starting.
+- **Fix:** both go through `screens.Clean`, and the log must be an ordinary file.
+- **Next time:** when adding a rule for text or files, list every way in and every way out, and test each one.
+
 ## 2026-12-29: half-dimmed words and a text that looked off centre
 - **Who:** typing
 - **What happened:** the single moving line dimmed and cut words in the middle, and wrapped lines had more empty space on the right than on the left.

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package screens
 
 import (
@@ -13,7 +17,7 @@ import (
 )
 
 func newTestHelp() *help {
-	h := NewHelp(options.Default(), testTheme()).(*help)
+	h := NewHelp(options.Default(), "1.2.3", testTheme()).(*help)
 	// Fixed paths, so the pictures are the same on every computer.
 	h.settingsPath = `C:\Users\someone\AppData\Roaming\slyde\settings.json`
 	h.logPath = `C:\Users\someone\AppData\Local\slyde\slyde.log`
@@ -45,7 +49,7 @@ func TestHelpScrollsToEverything(t *testing.T) {
 				t.Errorf("%v: %q never shown", size, s.name)
 			}
 		}
-		if !strings.Contains(seen, "free software") || strings.Contains(ansi.Strip(h.Frame().Content), "more below") {
+		if !strings.Contains(seen, "sound output") || strings.Contains(ansi.Strip(h.Frame().Content), "more below") {
 			t.Errorf("%v: did not reach the end", size)
 		}
 		keys(h, "home")
@@ -65,7 +69,7 @@ func TestHelpScrollsToEverything(t *testing.T) {
 func TestHelpKeysAndZone(t *testing.T) {
 	o := options.Default()
 	o.RestartKey = "ctrl+r"
-	h := NewHelp(o, testTheme())
+	h := NewHelp(o, "1.2.3", testTheme())
 	h.SetSize(80, 24)
 	f := h.Frame()
 	if !strings.Contains(ansi.Strip(f.Content), "ctrl+r") {
@@ -80,7 +84,7 @@ func TestHelpKeysAndZone(t *testing.T) {
 func TestHelpPathsFollowSlydeHome(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("SLYDE_HOME", dir)
-	h := NewHelp(options.Default(), testTheme()).(*help)
+	h := NewHelp(options.Default(), "1.2.3", testTheme()).(*help)
 	if h.settingsPath != filepath.Join(dir, "settings.json") || h.logPath != filepath.Join(dir, "slyde.log") {
 		t.Errorf("got %s and %s", h.settingsPath, h.logPath)
 	}

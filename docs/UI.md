@@ -50,6 +50,8 @@ Only the terminal's own colours, so slyde matches any colour scheme.
                               ───────────────
 
                     enter restart     esc command palette
+
+                                ● ● ● ● ● ●
 ```
 
 ## While typing
@@ -71,7 +73,7 @@ The counter replaces the status line: seconds left, or `4/10` in words mode.
                                      |play work during on change hand
 ```
 
-The caret stays in the middle and the text moves past it. The last whole word on each side is dim, and a word that does not fit is not shown.
+The caret stays in the middle and the text moves past it. A word that does not fit is not shown, and the last one before it is dim to say that there is more.
 
 ## Results
 

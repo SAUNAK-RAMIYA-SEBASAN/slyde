@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 // Package screens draws everything that is not the typing screen:
 // results, personal bests, command palette, settings and help.
 package screens
@@ -162,8 +166,16 @@ func wrapped(s string, width, n int) []string {
 	return lines
 }
 
-// clean makes pasted text safe to show on one line.
-func clean(s string) string {
+// dot is the coloured dot and a space before a value of the main colour option, or "" for others.
+func dot(t theme.Theme, optionID, value string) string {
+	if d := t.DotFor(value); d != "" && optionID == "colour" {
+		return d + " "
+	}
+	return ""
+}
+
+// Clean makes text from outside, such as pasted text or a path, safe to show on one line.
+func Clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
 		case r == '\n' || r == '\t' || r == '\r':

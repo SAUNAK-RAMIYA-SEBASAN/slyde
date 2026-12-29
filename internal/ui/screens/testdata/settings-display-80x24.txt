@@ -12,7 +12,7 @@
             live accuracy                                        off
             show typos                                           off
             hide extra letters                                   off
-            main colour                                         cyan
+            main colour                                       ● cyan
             colourful mode                                       off
             flip colours                                         off
             focus warning                                         on

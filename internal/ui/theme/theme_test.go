@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package theme
 
 import (
@@ -6,6 +10,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/options"
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/ui"
 )
 
@@ -51,5 +56,27 @@ func TestColoursStayApart(t *testing.T) {
 	}
 	if len(seen) != 5 {
 		t.Errorf("5 main colours give %d looks", len(seen))
+	}
+}
+
+func TestDots(t *testing.T) {
+	th := New("unicode", "blue", true)
+	if len(th.Dots) != 6 || len(New("unicode", "blue", false).Dots) != 0 {
+		t.Error("want six dots, and none without colour")
+	}
+	spec, _ := options.Find("colour")
+	if th.DotFor("nope") != "" || th.DotFor("") != "" {
+		t.Error("an unknown name has a dot")
+	}
+	seen := map[string]bool{"": true}
+	for _, c := range spec.Choices {
+		dot := th.DotFor(c.Value)
+		if seen[dot] {
+			t.Errorf("%s has no dot of its own", c.Value)
+		}
+		seen[dot] = true
+		if dot != New("unicode", c.Value, true).Main.Render("●") {
+			t.Errorf("the dot of %s is not the main colour it stands for", c.Value)
+		}
 	}
 }

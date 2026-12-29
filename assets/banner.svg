@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="slyde, a minimal, offline typing test for your terminal">
+<title>slyde, a minimal, offline typing test for your terminal</title>
+<style>
+text{font-family:ui-monospace,"JetBrains Mono","Cascadia Code",SFMono-Regular,Menlo,Consolas,monospace}.dim{fill:#6e6a86;opacity:.45}.lit{fill:#c4a7e7}.tag{fill:#e0def4;font-size:20px}.key,.hit text{font-size:16px;text-anchor:middle}.key{fill:#6e6a86}.hit{opacity:0}
+@keyframes k0{0%,12.00%{opacity:0}12.60%,92.00%{opacity:1}95.00%,100%{opacity:0}}.k0{animation:k0 10.0s infinite}
+@keyframes k1{0%,15.40%{opacity:0}16.00%,92.00%{opacity:1}95.00%,100%{opacity:0}}.k1{animation:k1 10.0s infinite}
+@keyframes k2{0%,18.80%{opacity:0}19.40%,92.00%{opacity:1}95.00%,100%{opacity:0}}.k2{animation:k2 10.0s infinite}
+@keyframes k3{0%,22.20%{opacity:0}22.80%,92.00%{opacity:1}95.00%,100%{opacity:0}}.k3{animation:k3 10.0s infinite}
+@keyframes k4{0%,25.60%{opacity:0}26.20%,92.00%{opacity:1}95.00%,100%{opacity:0}}.k4{animation:k4 10.0s infinite}
+@keyframes move{0%,12.00%{transform:translateX(0)}12.80%,15.40%{transform:translateX(102px)}16.20%,18.80%{transform:translateX(170px)}19.60%,22.20%{transform:translateX(272px)}23.00%,25.60%{transform:translateX(374px)}26.40%,92.00%{transform:translateX(476px)}95.00%,100%{transform:translateX(0)}}.move{animation:move 10.0s infinite}@keyframes blink{0%,55%{opacity:1}60%,95%{opacity:.15}100%{opacity:1}}.caret{animation:blink 1s infinite}
+@keyframes tag{0%,30.00%{opacity:0;transform:translateY(6px)}36.00%,92.00%{opacity:1;transform:none}95.00%,100%{opacity:0}}.tag{animation:tag 10.0s infinite}
+@keyframes pe{0%,25.40%{opacity:0}25.60%,27.20%{opacity:1}29.00%,100%{opacity:0}}.pe{animation:pe 10.0s infinite}
+@keyframes py{0%,18.60%{opacity:0}18.80%,20.40%{opacity:1}22.20%,100%{opacity:0}}.py{animation:py 10.0s infinite}
+@keyframes ps{0%,11.80%{opacity:0}12.00%,13.60%{opacity:1}15.40%,100%{opacity:0}}.ps{animation:ps 10.0s infinite}
+@keyframes pd{0%,22.00%{opacity:0}22.20%,23.80%{opacity:1}25.60%,100%{opacity:0}}.pd{animation:pd 10.0s infinite}
+@keyframes pl{0%,15.20%{opacity:0}15.40%,17.00%{opacity:1}18.80%,100%{opacity:0}}.pl{animation:pl 10.0s infinite}
+@keyframes dot{0%,40%,100%{transform:none}20%{transform:translateY(-5px)}}.dot{animation:dot 2.5s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.lit,.tag,.move,.caret,.dot,.hit{animation:none}.move{transform:translateX(476px)}}
+</style>
+<rect width="1200" height="420" rx="18" fill="#191724"/>
+<path class="dim" d="M387.5 98h16v16h-16zM404.5 98h16v16h-16zM421.5 98h16v16h-16zM438.5 98h16v16h-16zM370.5 115h16v16h-16zM387.5 132h16v16h-16zM404.5 132h16v16h-16zM421.5 132h16v16h-16zM438.5 149h16v16h-16zM370.5 166h16v16h-16zM387.5 166h16v16h-16zM404.5 166h16v16h-16zM421.5 166h16v16h-16z"/><path class="lit k0" d="M387.5 98h16v16h-16zM404.5 98h16v16h-16zM421.5 98h16v16h-16zM438.5 98h16v16h-16zM370.5 115h16v16h-16zM387.5 132h16v16h-16zM404.5 132h16v16h-16zM421.5 132h16v16h-16zM438.5 149h16v16h-16zM370.5 166h16v16h-16zM387.5 166h16v16h-16zM404.5 166h16v16h-16zM421.5 166h16v16h-16z"/>
+<path class="dim" d="M472.5 64h16v16h-16zM489.5 64h16v16h-16zM489.5 81h16v16h-16zM489.5 98h16v16h-16zM489.5 115h16v16h-16zM489.5 132h16v16h-16zM489.5 149h16v16h-16zM472.5 166h16v16h-16zM489.5 166h16v16h-16zM506.5 166h16v16h-16z"/><path class="lit k1" d="M472.5 64h16v16h-16zM489.5 64h16v16h-16zM489.5 81h16v16h-16zM489.5 98h16v16h-16zM489.5 115h16v16h-16zM489.5 132h16v16h-16zM489.5 149h16v16h-16zM472.5 166h16v16h-16zM489.5 166h16v16h-16zM506.5 166h16v16h-16z"/>
+<path class="dim" d="M540.5 98h16v16h-16zM608.5 98h16v16h-16zM540.5 115h16v16h-16zM608.5 115h16v16h-16zM540.5 132h16v16h-16zM608.5 132h16v16h-16zM557.5 149h16v16h-16zM574.5 149h16v16h-16zM591.5 149h16v16h-16zM608.5 149h16v16h-16zM608.5 166h16v16h-16zM608.5 183h16v16h-16zM557.5 200h16v16h-16zM574.5 200h16v16h-16zM591.5 200h16v16h-16z"/><path class="lit k2" d="M540.5 98h16v16h-16zM608.5 98h16v16h-16zM540.5 115h16v16h-16zM608.5 115h16v16h-16zM540.5 132h16v16h-16zM608.5 132h16v16h-16zM557.5 149h16v16h-16zM574.5 149h16v16h-16zM591.5 149h16v16h-16zM608.5 149h16v16h-16zM608.5 166h16v16h-16zM608.5 183h16v16h-16zM557.5 200h16v16h-16zM574.5 200h16v16h-16zM591.5 200h16v16h-16z"/>
+<path class="dim" d="M710.5 64h16v16h-16zM710.5 81h16v16h-16zM659.5 98h16v16h-16zM676.5 98h16v16h-16zM693.5 98h16v16h-16zM710.5 98h16v16h-16zM642.5 115h16v16h-16zM710.5 115h16v16h-16zM642.5 132h16v16h-16zM710.5 132h16v16h-16zM642.5 149h16v16h-16zM710.5 149h16v16h-16zM659.5 166h16v16h-16zM676.5 166h16v16h-16zM693.5 166h16v16h-16zM710.5 166h16v16h-16z"/><path class="lit k3" d="M710.5 64h16v16h-16zM710.5 81h16v16h-16zM659.5 98h16v16h-16zM676.5 98h16v16h-16zM693.5 98h16v16h-16zM710.5 98h16v16h-16zM642.5 115h16v16h-16zM710.5 115h16v16h-16zM642.5 132h16v16h-16zM710.5 132h16v16h-16zM642.5 149h16v16h-16zM710.5 149h16v16h-16zM659.5 166h16v16h-16zM676.5 166h16v16h-16zM693.5 166h16v16h-16zM710.5 166h16v16h-16z"/>
+<path class="dim" d="M761.5 98h16v16h-16zM778.5 98h16v16h-16zM795.5 98h16v16h-16zM744.5 115h16v16h-16zM812.5 115h16v16h-16zM744.5 132h16v16h-16zM761.5 132h16v16h-16zM778.5 132h16v16h-16zM795.5 132h16v16h-16zM812.5 132h16v16h-16zM744.5 149h16v16h-16zM761.5 166h16v16h-16zM778.5 166h16v16h-16zM795.5 166h16v16h-16z"/><path class="lit k4" d="M761.5 98h16v16h-16zM778.5 98h16v16h-16zM795.5 98h16v16h-16zM744.5 115h16v16h-16zM812.5 115h16v16h-16zM744.5 132h16v16h-16zM761.5 132h16v16h-16zM778.5 132h16v16h-16zM795.5 132h16v16h-16zM812.5 132h16v16h-16zM744.5 149h16v16h-16zM761.5 166h16v16h-16zM778.5 166h16v16h-16zM795.5 166h16v16h-16z"/>
+<g class="move"><rect class="caret" x="361.5" y="58" width="4" height="131" rx="2" fill="#e0def4"/></g>
+<text class="tag" x="600.0" y="258" text-anchor="middle" textLength="560" lengthAdjust="spacingAndGlyphs">a minimal, offline typing test for your terminal</text>
+<text class="key" x="447" y="309">q</text>
+<text class="key" x="481" y="309">w</text>
+<text class="key" x="515" y="309">e</text>
+<g class="hit pe"><rect x="500" y="290" width="30" height="27" rx="4" fill="#9ccfd8"/><text x="515" y="309" fill="#191724">e</text></g>
+<text class="key" x="549" y="309">r</text>
+<text class="key" x="583" y="309">t</text>
+<text class="key" x="617" y="309">y</text>
+<g class="hit py"><rect x="602" y="290" width="30" height="27" rx="4" fill="#9ccfd8"/><text x="617" y="309" fill="#191724">y</text></g>
+<text class="key" x="651" y="309">u</text>
+<text class="key" x="685" y="309">i</text>
+<text class="key" x="719" y="309">o</text>
+<text class="key" x="753" y="309">p</text>
+<text class="key" x="457" y="339">a</text>
+<text class="key" x="491" y="339">s</text>
+<g class="hit ps"><rect x="476" y="320" width="30" height="27" rx="4" fill="#9ccfd8"/><text x="491" y="339" fill="#191724">s</text></g>
+<text class="key" x="525" y="339">d</text>
+<g class="hit pd"><rect x="510" y="320" width="30" height="27" rx="4" fill="#9ccfd8"/><text x="525" y="339" fill="#191724">d</text></g>
+<text class="key" x="559" y="339">f</text>
+<text class="key" x="593" y="339">g</text>
+<text class="key" x="627" y="339">h</text>
+<text class="key" x="661" y="339">j</text>
+<text class="key" x="695" y="339">k</text>
+<text class="key" x="729" y="339">l</text>
+<g class="hit pl"><rect x="714" y="320" width="30" height="27" rx="4" fill="#9ccfd8"/><text x="729" y="339" fill="#191724">l</text></g>
+<text class="key" x="471" y="369">z</text>
+<text class="key" x="505" y="369">x</text>
+<text class="key" x="539" y="369">c</text>
+<text class="key" x="573" y="369">v</text>
+<text class="key" x="607" y="369">b</text>
+<text class="key" x="641" y="369">n</text>
+<text class="key" x="675" y="369">m</text>
+<circle class="dot" style="animation-delay:0.00s" cx="545" cy="396" r="5" fill="#eb6f92"/>
+<circle class="dot" style="animation-delay:0.14s" cx="567" cy="396" r="5" fill="#9ccfd8"/>
+<circle class="dot" style="animation-delay:0.28s" cx="589" cy="396" r="5" fill="#f6c177"/>
+<circle class="dot" style="animation-delay:0.42s" cx="611" cy="396" r="5" fill="#31748f"/>
+<circle class="dot" style="animation-delay:0.56s" cx="633" cy="396" r="5" fill="#c4a7e7"/>
+<circle class="dot" style="animation-delay:0.70s" cx="655" cy="396" r="5" fill="#ebbcba"/>
+</svg>

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 // Package errlog keeps a small error log on disk.
 //
 // Callers must never pass typed keys, words or file contents to it.
@@ -189,5 +193,9 @@ func rotate(path string, adding int) error {
 }
 
 func openAppend(path string) (*os.File, error) {
+	// Opening a named pipe would wait for ever.
+	if info, err := os.Stat(path); err == nil && !info.Mode().IsRegular() {
+		return nil, errors.New("the log is not an ordinary file")
+	}
 	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 }

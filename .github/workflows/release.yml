@@ -36,7 +36,7 @@ jobs:
 
             mkdir -p "build/$name"
             go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "build/$name/$exe" .
-            cp LICENSE "build/$name/"
+            cp LICENSE NOTICE THIRD_PARTY_LICENSES.txt "build/$name/"
             if [ "$GOOS" = windows ]; then
               (cd build && zip -qr "../dist/$name.zip" "$name")
             else

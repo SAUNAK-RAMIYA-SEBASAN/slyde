@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 // Package sound plays short clicks while typing. Without an audio device it stays silent
 // and everything else keeps working.
 package sound
@@ -194,6 +198,7 @@ func (p *Player) keepAwake(d device, after time.Duration) {
 // openDevice opens the audio device and waits for it. Oto allows this once per program,
 // whether it works or not, so the answer is remembered.
 var openDevice = sync.OnceValues(func() (*oto.Context, error) {
+	stayLocal()
 	ctx, ready, err := oto.NewContext(&oto.NewContextOptions{
 		SampleRate:      sampleRate,
 		ChannelCount:    channels,

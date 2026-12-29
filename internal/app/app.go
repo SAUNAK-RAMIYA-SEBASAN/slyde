@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 // Package app joins every part of slyde into one program.
 package app
 
@@ -91,14 +95,15 @@ var shortcuts = map[string]string{"ctrl+g": "help", "ctrl+s": "settings", "ctrl+
 
 // model is the whole app. There is one, and Bubble Tea is the only one to touch it.
 type model struct {
-	opts  options.Options
-	theme theme.Theme
-	store *store.Store
-	log   *errlog.Log
-	snd   sounds
-	saver *saver
-	now   func() time.Time // replaced in tests
-	quit  func()           // asks Bubble Tea to stop, from places that cannot return a command
+	opts    options.Options
+	theme   theme.Theme
+	store   *store.Store
+	log     *errlog.Log
+	snd     sounds
+	saver   *saver
+	now     func() time.Time // replaced in tests
+	version string           // shown on the help page
+	quit    func()           // asks Bubble Tea to stop, from places that cannot return a command
 
 	width, height int
 	drawn         atomic.Uint64 // the same size, for watchSize to read
@@ -609,7 +614,7 @@ func (m *model) openPage(id string) tea.Cmd {
 	case "settings":
 		s = screens.NewSettings(m.opts, m.theme)
 	case "help":
-		s = screens.NewHelp(m.opts, m.theme)
+		s = screens.NewHelp(m.opts, m.version, m.theme)
 	case "bests":
 		s = screens.NewBests(m.bestRows(), m.theme)
 	default:

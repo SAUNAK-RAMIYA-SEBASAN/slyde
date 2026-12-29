@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package screens
 
 import (
@@ -6,6 +10,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/options"
@@ -22,16 +27,17 @@ type helpSection struct {
 
 type help struct {
 	o                     options.Options
+	version               string
 	t                     theme.Theme
 	width, height, scroll int
 	settingsPath, logPath string
 	drawn                 []string // all the text, nil until needed
 }
 
-// NewHelp explains keys, commands and files.
-func NewHelp(o options.Options, t theme.Theme) Screen {
+// NewHelp says what slyde is and explains keys, commands and files.
+func NewHelp(o options.Options, version string, t theme.Theme) Screen {
 	return &help{
-		o: o, t: t,
+		o: o, version: Clean(version), t: t,
 		settingsPath: filePath(os.UserConfigDir, "settings.json"),
 		logPath:      filePath(os.UserCacheDir, "slyde.log"),
 	}
@@ -88,12 +94,36 @@ func (h *help) sections() []helpSection {
 			{"monkeytype", "the idea, word list and sounds (gpl-3.0)"},
 			{"charm", "bubble tea, lip gloss, bubbles, huh and log"},
 			{"oto", "sound output"},
-			{"slyde", "free software, gpl-3.0"},
 		}},
 	}
 }
 
-// lines lays the text out in two columns, or one under the other when the window is narrow.
+// title says what slyde is. Every line fits the width.
+func (h *help) title(width int) []string {
+	name, version := h.t.Main.Render("slyde"), h.t.Sub
+	var out []string
+	if first := name + " " + version.Render(h.version); lipgloss.Width(first) <= width && h.version != "" {
+		out = append(out, first)
+	} else {
+		out = append(out, name)
+		if h.version != "" {
+			out = append(out, styled(h.version, width, version)...)
+		}
+	}
+	out = append(out, styled("a minimal, offline typing test for your terminal", width, h.t.Text)...)
+	return append(out, styled("free software · gpl-3.0", width, h.t.Sub)...)
+}
+
+// styled wraps text into as many lines as it needs.
+func styled(s string, width int, style lipgloss.Style) []string {
+	lines := strings.Split(ansi.Wrap(s, max(1, width), ""), "\n")
+	for i := range lines {
+		lines[i] = style.Render(lines[i])
+	}
+	return lines
+}
+
+// lines is the title, centred, and below it the sections, in two columns, or one under the other when the window is narrow.
 func (h *help) lines() []string {
 	if h.drawn != nil {
 		return h.drawn
@@ -104,11 +134,8 @@ func (h *help) lines() []string {
 		left = 0
 	}
 	var out []string
-	for i, s := range h.sections() {
-		if i > 0 {
-			out = append(out, "")
-		}
-		out = append(out, h.t.Main.Render(s.name))
+	for _, s := range h.sections() {
+		out = append(out, "", h.t.Main.Render(s.name))
 		for _, r := range s.rows {
 			name := h.t.Accent.Render(r[0])
 			indent := left
@@ -117,7 +144,7 @@ func (h *help) lines() []string {
 				indent = 2
 			}
 			// Wrap also cuts long paths, which have no spaces.
-			for n, text := range strings.Split(ansi.Wrap(clean(r[1]), max(1, width-indent), ""), "\n") {
+			for n, text := range strings.Split(ansi.Wrap(Clean(r[1]), max(1, width-indent), ""), "\n") {
 				lead := strings.Repeat(" ", indent)
 				if n == 0 && left > 0 {
 					lead = fit(name, left)
@@ -126,8 +153,14 @@ func (h *help) lines() []string {
 			}
 		}
 	}
-	h.drawn = out
-	return out
+	title := h.title(width)
+	total := max(text(title...).width(), text(out...).width())
+	for i, line := range title {
+		// In the middle of the window, seen from the left edge of the text.
+		title[i] = strings.Repeat(" ", (h.width-lipgloss.Width(line))/2-(h.width-total)/2) + line
+	}
+	h.drawn = append(title, out...)
+	return h.drawn
 }
 
 func (h *help) textWidth() int { return max(1, min(helpWidth, h.width-4)) }

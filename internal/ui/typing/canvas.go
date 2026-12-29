@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package typing
 
 import (
@@ -27,11 +31,15 @@ const (
 	stCool
 	stSpecial
 	stKeyNext
-	styleCount
+	stDot      // the first of the colour dots
+	styleCount = stDot + dotCount
 
 	// stDim can be added to any style to make it faint.
 	stDim style = 1 << 7
 )
+
+// dotCount is how many colour dots a theme has.
+const dotCount = 6
 
 // placeholder stands in for a character that cannot be drawn in its cell.
 const placeholder = '·'
@@ -49,6 +57,9 @@ func newPens(t theme.Theme) pens {
 		stError: t.Error, stExtra: t.ErrorExtra,
 		stKey: t.Key, stKeyDown: t.KeyDown, stKeyWrong: t.KeyWrong,
 		stGood: t.Good, stCool: t.Cool, stSpecial: t.Special, stKeyNext: t.KeyNext,
+	}
+	for i, d := range t.Dots[:min(len(t.Dots), dotCount)] {
+		styles[int(stDot)+i] = d.Style
 	}
 	var p pens
 	for i := stText; i < styleCount; i++ {

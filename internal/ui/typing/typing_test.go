@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package typing
 
 import (
@@ -171,7 +175,7 @@ func (r *rig) picture() string {
 	} else {
 		fmt.Fprintf(&b, "cursor %d,%d\n", f.Cursor.X, f.Cursor.Y)
 	}
-	const letters = ".tsmaExkDWgcpN" // same order as the style constants; "." is none
+	const letters = ".tsmaExkDWgcpN123456" // same order as the style constants; "." is none
 	c := &r.m.c
 	for y := range c.h {
 		for _, cell := range c.cells[y*c.w : (y+1)*c.w] {
@@ -193,7 +197,6 @@ func TestSavedPictures(t *testing.T) {
 					o := options.Default()
 					if look == "tape" {
 						o = options.SingleLineLook(o)
-						o.StopOnError = "off"
 					}
 					r := newRig(t, o, sampleText, size[0], size[1])
 					r.typeText(stage.typed)
@@ -243,7 +246,9 @@ func TestEveryOptionValue(t *testing.T) {
 				values = append(values, fmt.Sprint(spec.Min), fmt.Sprint(spec.Max))
 			}
 			for _, v := range values {
-				for _, base := range []options.Options{options.Default(), options.SingleLineLook(options.Default())} {
+				strict := options.SingleLineLook(options.Default())
+				strict.StopOnError = "letter"
+				for _, base := range []options.Options{options.Default(), strict} {
 					for _, mode := range []string{"time", "words"} {
 						o := base
 						o.Mode = mode
@@ -582,7 +587,9 @@ func TestBlocked(t *testing.T) {
 		t.Errorf("letter highlight: got %d %d %d", a, b, c)
 	}
 	wantUnder(t, r.frame(), "ng few")
-	r = newRig(t, options.SingleLineLook(options.Default()), sampleText, 80, 24)
+	o = options.SingleLineLook(options.Default())
+	o.StopOnError = "letter"
+	r = newRig(t, o, sampleText, 80, 24)
 	r.typeText("lox")
 	for dx := -2; dx < 2; dx++ {
 		if got := r.styleAt(dx); got != stError {

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package screens
 
 import (
@@ -321,7 +325,7 @@ func (r *results) testType() []string {
 	var out []string
 	switch {
 	case r.ownText():
-		name := clean(r.d.TextName)
+		name := Clean(r.d.TextName)
 		if name == "" {
 			name = "your text"
 		}

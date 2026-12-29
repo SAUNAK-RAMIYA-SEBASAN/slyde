@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package screens
 
 import (
@@ -124,8 +128,9 @@ func (p *palette) Update(msg tea.Msg) ([]ui.Action, tea.Cmd) {
 		}
 		return nil, nil
 	case tea.PasteMsg:
-		return nil, p.edit(tea.PasteMsg{Content: clean(msg.Content)})
+		return nil, p.edit(tea.PasteMsg{Content: Clean(msg.Content)})
 	case tea.KeyPressMsg:
+		msg.Text = Clean(msg.Text)
 		switch msg.String() {
 		case "ctrl+c":
 			return []ui.Action{{Kind: ui.Quit}}, nil
@@ -144,6 +149,7 @@ func (p *palette) Update(msg tea.Msg) ([]ui.Action, tea.Cmd) {
 		case "enter":
 			return p.pick(), nil
 		}
+		return nil, p.edit(msg)
 	}
 	return nil, p.edit(msg)
 }
@@ -261,8 +267,8 @@ func (p *palette) firstLevel() []item {
 	}
 	items := []item{
 		command("restart test", "start again with new words", "next new", ui.Action{Kind: ui.Restart}),
-		command("single line look", "one moving line, word highlight, stop on letter", "tape", ui.Action{Kind: ui.Look, ID: "single"}),
-		command("default look", "wrapped lines, letter highlight, no stopping", "normal", ui.Action{Kind: ui.Look, ID: "default"}),
+		command("single line look", "one moving line, word highlight", "tape", ui.Action{Kind: ui.Look, ID: "single"}),
+		command("default look", "wrapped lines, letter highlight", "normal", ui.Action{Kind: ui.Look, ID: "default"}),
 		withKey("ctrl+t", command("personal bests", "your best result for every test", "records scores", ui.Action{Kind: ui.Open, ID: "bests"})),
 		withKey("ctrl+s", command("settings", "every option on a few pages", "options preferences", ui.Action{Kind: ui.Open, ID: "settings"})),
 		withKey("ctrl+g", command("help", "keys, commands and files", "about credits", ui.Action{Kind: ui.Open, ID: "help"})),
@@ -433,9 +439,10 @@ func (p *palette) Frame() ui.Frame {
 
 func (p *palette) row(it item, selected bool, width int) string {
 	value := ansi.Truncate(it.value, width/2, "…")
-	left := fit(it.title, width-lipgloss.Width(value)-1)
+	dot := dot(p.t, it.action.ID, it.action.Value)
+	left := fit(it.title, width-lipgloss.Width(dot+value)-1)
 	if selected {
-		return p.t.Main.Render(left + " " + value)
+		return dot + p.t.Main.Render(left+" "+value)
 	}
-	return p.t.Text.Render(left) + " " + p.t.Sub.Render(value)
+	return dot + p.t.Text.Render(left) + " " + p.t.Sub.Render(value)
 }

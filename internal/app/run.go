@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package app
 
 import (
@@ -5,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -13,9 +18,11 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/errlog"
+	_ "github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/notmux" // must load before lipgloss
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/sound"
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/source"
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/store"
+	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/ui/screens"
 )
 
 const (
@@ -26,7 +33,7 @@ const (
 	saveWait = 2 * time.Second
 )
 
-const usage = `slyde, a small typing test for the terminal
+const usage = `slyde, a minimal, offline typing test for your terminal
 
   slyde                    start typing
   slyde notes.txt          type your own text file
@@ -102,11 +109,12 @@ func Main(args []string, version string) int {
 			return fail(fmt.Errorf("can't read the keyboard: %w", err))
 		}
 	}
-	return start(text)
+	return start(text, fullVersion(version))
 }
 
+// fail reports an error. A path in it may hold escape codes, which must not reach the terminal.
 func fail(err error) int {
-	fmt.Fprintf(os.Stderr, "slyde: %v\n", err)
+	fmt.Fprintln(os.Stderr, "slyde:", screens.Clean(err.Error()))
 	return exitError
 }
 
@@ -141,7 +149,19 @@ func fullVersion(v string) string {
 	return v
 }
 
-func start(text *source.Text) int {
+// between matches the version Go makes up for a build that is not a release, such as
+// v0.0.0-20261229121617-292938939f1d+dirty.
+var between = regexp.MustCompile(`\d{14}-[0-9a-f]{12}|\+dirty$`)
+
+// shortVersion is for the help page, where a made up version only gets in the way.
+func shortVersion(v string) string {
+	if between.MatchString(v) {
+		return "dev"
+	}
+	return v
+}
+
+func start(text *source.Text, version string) int {
 	stateDir, stateErr := store.StateDir()
 	lg := errlog.Open(stateDir)
 	defer lg.Close()
@@ -159,6 +179,7 @@ func start(text *source.Text) int {
 	sv := newSaver(func(op string, err error) { lg.Error(op, err) })
 
 	m := newModel(opts, st, lg, snd, sv, text)
+	m.version = shortVersion(version)
 	m.greet(openErr, loadErr)
 
 	p := tea.NewProgram(m, tea.WithFPS(120))

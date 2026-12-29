@@ -1,3 +1,7 @@
+                                  slyde 1.2.3
+                a minimal, offline typing test for your terminal
+                            free software · gpl-3.0
+
   keys
   enter                  new test
   esc                    command palette: every option and command
@@ -16,9 +20,5 @@
   slyde --version        version
 
   your own text
-  kind                   plain utf-8 text, up to 1 MiB and 5000 words
-  scores                 shown, but not kept as a personal best
-
-  files
   ──────────────────────────────── more below ────────────────────────────────
                              esc close   ↑↓ scroll

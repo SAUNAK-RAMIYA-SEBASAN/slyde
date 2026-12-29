@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package typing
 
 import (
@@ -370,9 +374,10 @@ func (m *Model) drawTape(s *scene, y int) (cx, cy int) {
 }
 
 // drawTapeSide draws the words after the current one (step 1) or before it (step -1), as
-// many as fit whole. x is the nearest free cell. The outermost word is dim.
+// many as fit whole. x is the nearest free cell. If more words follow that do not fit, the
+// outermost one shown is dim.
 func (m *Model) drawTapeSide(s *scene, y, x, step int) {
-	last, lastX := -1, 0
+	last, lastX, more := -1, 0, false
 	for i := s.cur + step; i >= 0 && i < s.count; i += step {
 		gs := m.glyphs(s, i)
 		width := cellsOf(gs)
@@ -380,6 +385,7 @@ func (m *Model) drawTapeSide(s *scene, y, x, step int) {
 			x -= width
 		}
 		if x < s.left || x+width > s.left+s.textW {
+			more = true
 			break
 		}
 		m.drawWord(s, x, y, gs, stNone)
@@ -389,7 +395,7 @@ func (m *Model) drawTapeSide(s *scene, y, x, step int) {
 		}
 		x += step // the space
 	}
-	if last >= 0 {
+	if more && last >= 0 {
 		m.drawWord(s, lastX, y, m.glyphs(s, last), stDim) // again, now that it is known
 	}
 }

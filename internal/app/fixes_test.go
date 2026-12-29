@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package app
 
 import (
@@ -220,4 +224,19 @@ func TestWatchSizeFindsALostChange(t *testing.T) {
 	if len(got) != 1 || got[0] != (tea.WindowSizeMsg{Width: 120, Height: 40}) {
 		t.Errorf("sent %v", got)
 	}
+}
+
+func TestShortVersion(t *testing.T) {
+	for full, want := range map[string]string{
+		"dev": "dev", "v1.2.0": "v1.2.0", "1.0.0": "1.0.0", "v1.0.0-rc.1": "v1.0.0-rc.1", "v1.2.0+dirty": "dev",
+		"v0.0.0-20261229121617-292938939f1d": "dev", "v1.2.1-0.20261229121617-292938939f1d+dirty": "dev",
+	} {
+		if got := shortVersion(full); got != want {
+			t.Errorf("%s: %q, want %q", full, got, want)
+		}
+	}
+	r := newRig(t, nil, nil)
+	r.version = "v1.2.0"
+	r.send(ctrl('g'))
+	r.wantScreen("slyde v1.2.0", "gpl-3.0")
 }

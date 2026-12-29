@@ -1,3 +1,7 @@
+// Copyright (C) 2026 SAUNAK-RAMIYA-SEBASAN
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional term under section 7(b): see the file NOTICE.
+
 package screens
 
 import (
@@ -147,7 +151,7 @@ func allScreens() map[string]Screen {
 		"results":  NewResults(sampleData(), th),
 		"palette":  NewPalette(o, th),
 		"settings": NewSettings(o, th),
-		"help":     NewHelp(o, th),
+		"help":     NewHelp(o, "1.2.3", th),
 		"bests":    NewBests(sampleBests(40), th),
 	}
 }
@@ -207,7 +211,7 @@ func TestEveryOptionValueDraws(t *testing.T) {
 			th := theme.New(o.Icons, o.Colour, true)
 			d := sampleData()
 			d.Options = o
-			for _, s := range []Screen{NewResults(d, th), NewPalette(o, th), NewSettings(o, th), NewHelp(o, th), NewBests(sampleBests(3), th)} {
+			for _, s := range []Screen{NewResults(d, th), NewPalette(o, th), NewSettings(o, th), NewHelp(o, "1.2.3", th), NewBests(sampleBests(3), th)} {
 				s.SetSize(80, 24)
 				if s.Frame().Content == "" {
 					t.Errorf("%s=%s drew nothing", spec.ID, v)
@@ -239,7 +243,7 @@ func TestCtrlCQuits(t *testing.T) {
 }
 
 func TestClean(t *testing.T) {
-	if got := clean("a\x1b[31mb\x00c\nd\te\u202ef\x7f"); got != "abc d ef" {
+	if got := Clean("a\x1b[31mb\x00c\nd\te\u202ef\x7f"); got != "abc d ef" {
 		t.Errorf("got %q", got)
 	}
 }

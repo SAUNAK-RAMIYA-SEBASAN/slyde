@@ -1,12 +1,12 @@
+              slyde 1.2.3
+   a minimal, offline typing test for
+             your terminal
+        free software · gpl-3.0
+
   keys
   enter
     new test
   esc
     command palette: every option and
-    command
-  ctrl+g
-    help
-  ctrl+s
-    settings
   ──────────── more below ────────────
          esc close   ↑↓ scroll

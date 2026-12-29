@@ -17,6 +17,7 @@ Module: `github.com/SAUNAK-RAMIYA-SEBASAN/slyde`. Go: 1.27.5.
 | `internal/sound` | system | nothing |
 | `internal/store` | system | `options` |
 | `internal/errlog` | system | nothing |
+| `internal/notmux` | lead | nothing; it hides `TMUX` before lipgloss loads, see the package comment |
 | `internal/ui` | lead | nothing |
 | `internal/ui/theme` | lead | `options` |
 | `internal/ui/typing` | typing | `options`, `engine`, `ui`, `ui/theme` |
@@ -143,7 +144,7 @@ func DefaultLook(o Options) Options
 
 - `Set` for integers accepts only ASCII digits, at most 5 of them, inside the range. No sign, space, decimal point or exponent. Leading zeros are fine.
 - `Set` for toggles accepts only `on` and `off`.
-- `SingleLineLook` sets `line_mode=tape_letter`, `highlight=word`, `stop_on_error=letter` and touches nothing else. `DefaultLook` puts those three back to their defaults.
+- `SingleLineLook` sets `line_mode=tape_letter` and `highlight=word`, and touches nothing else. `DefaultLook` puts those two back to their defaults.
 - `Normalized` replaces each invalid value with its default and lists the IDs it replaced.
 
 ## 4. engine
@@ -409,6 +410,7 @@ func (p *Player) Close()
 - Opening the device took 0.7 to 1.3 s on the user's machine, so it must happen in the background.
 - **Keep the Oto context and player in fields of `Player` for its whole life.** If nothing refers to the Oto player, Go cleans it up and sound stops with no error. This really happened in step 2.
 - A test calls `runtime.GC()` a few times and checks that the mixer is still being read. It is skipped when there is no audio device.
+- Only a sound server on this computer is used. Servers in `PULSE_SERVER` that are not socket files are dropped before the device opens.
 - The device rests after 30 s without a sound, because an open one uses about 4% of a core even when silent. The next sound wakes it.
 - Volume is 0 to 100 and is applied in the mixer. 50, the default, plays the files at their own level, which the user heard and liked. 100 is twice that: `gain = volume / 50`. The files peak at 32% of full scale, so one sound at 100 does not clip.
 
@@ -538,6 +540,7 @@ type Theme struct {
 	Text, Sub, Main, Accent, Error, ErrorExtra lipgloss.Style
 	Good, Cool, Special                        lipgloss.Style // right and best, raw speed, consistency
 	Key, KeyDown, KeyNext, KeyWrong            lipgloss.Style
+	Dots                                       []Dot // empty without colour
 	Icons                                      Icons
 	Colour                                     bool // false when the terminal has no colour
 }
@@ -545,10 +548,17 @@ type Theme struct {
 type Icons struct {
 	Logo, Time, Words, Punctuation, Numbers, Custom string
 	Language, Stop, Settings, Help, Next, Repeat    string
-	Bests                                           string
+	Bests, Dot                                      string
+}
+
+// Dot is one of the terminal's colours. Name is empty for red, or a value of the "colour" option.
+type Dot struct {
+	Name  string
+	Style lipgloss.Style
 }
 
 func New(icons, mainColour string, colour bool) Theme
+func (t Theme) DotFor(name string) string // drawn, or "" without colour or for an unknown name
 ```
 
 Only `theme` picks colours. Other packages use its styles and never name a colour.
@@ -586,10 +596,11 @@ func (m *Model) Frame(e *engine.Engine, now time.Time) ui.Frame
 - `Frame` draws the whole typing screen: header, mode bar, status line, counter, words, keymap and hints. It must not change what a second call returns.
 - **Wrapping:** never split a word, unless it is wider than the line. Extra typed letters count towards the width. A line already typed never re-wraps. The current line stays on row 2 once past the first line (row 1 when `lines` is 1).
 - `lines=0` shows all lines in ModeWords and ModeText, up to what fits. In ModeTime it means 3.
-- **Tape:** `tape_letter` keeps the caret in the middle column and moves the text. `tape_word` keeps the start of the current word there. A word is shown whole or not at all: a word that does not fit completely on its side is left out. The outermost shown word on each side is dimmed, all of it, unless it is the word being typed, which is never dimmed or left out. Only a word being typed that is too long for its side is cut at the window's edge.
+- **Tape:** `tape_letter` keeps the caret in the middle column and moves the text. `tape_word` keeps the start of the current word there. A word is shown whole or not at all: a word that does not fit completely on its side is left out. The outermost shown word on each side is dimmed, all of it, but only if there are more words past it that are not shown: the first and the last word of a test are never dimmed. The word being typed is never dimmed or left out. Only a word being typed that is too long for its side is cut at the window's edge.
 - **Centring:** with wrapped lines, the block of words is centred by its longest line, not by the room it could use, so the empty space on both sides differs by one cell at most. To keep the text from jumping sideways while typing, the position is worked out from the lines that are visible when the test starts, and kept until the next `Reset`, a new width or a change of options. A new height alone does not move it. Later lines may be longer, so the block then moves left only as far as needed to keep `max_width` inside the window. The counter and the "below" row line up with the words. Everything else (mode bar, status line, keymap, hints, bar counter) is centred in the window by the same rule at every size.
 - **Header:** `slyde` on the left; `bests`, `settings` and `help` on the right, in that order, each with its icon. The `? help` text stays as it is. When it does not fit, drop `bests` first, then the icons.
 - **Colours:** typed letters `Text`, or `Main` in colourful mode. Header icons: logo and name `Main`, bests `Accent`, settings `Cool`, help `Special`; the words beside them `Sub`. Live WPM `Main`, live accuracy `Good`. A key typed right lights in `KeyDown`, a wrong one in `KeyWrong`, and `keymap=next` uses `KeyNext`.
+- **Colour dots:** before a test starts, `theme.Dots` are drawn as one row of six dots with a space between them, centred, on the last row but one (the last row is for messages). They are only to look at: no zone, no label. They hide while Running and nothing else moves. They show only if that row and the one above it are otherwise empty and no other part was dropped for lack of room, so they are the first thing to go in a small window. None without colour.
 - **Widths:** measure cells with `lipgloss.Width`, never `len`.
 - **Highlight:** `letter` colours typed letters as they are typed. `word` colours the whole current word. `next_*` adds the following one, two or three words. `off` shows only errors.
 - With a word highlight, a `Blocked` word is drawn fully in the error style, as monkeytype does. With `letter`, only the next letter is.
@@ -646,7 +657,7 @@ func NewResults(d ResultData, t theme.Theme) Screen
 func NewPalette(o options.Options, t theme.Theme) Screen // Frame is just the box; app centres it
 func NewPaletteAt(o options.Options, optionID string, t theme.Theme) Screen // starts at that option's list or number box
 func NewSettings(o options.Options, t theme.Theme) Screen
-func NewHelp(o options.Options, t theme.Theme) Screen
+func NewHelp(o options.Options, version string, t theme.Theme) Screen
 
 // BestRow is one line of the personal bests page.
 type BestRow struct {
@@ -669,7 +680,8 @@ func NewBests(rows []BestRow, t theme.Theme) Screen // rows are already in order
 - **Palette:** built from `options.Specs()`, plus restart, both looks, personal bests, settings, help and quit. Type to filter: every typed word must appear in the title, group or choice, ignoring case. Up/down or ctrl+p/ctrl+n move, Enter picks, Esc goes back one level and then closes. A choice opens a second list with the current value marked. A number opens an input that shows its range. Bad input shows the reason and stays open.
 - **Settings keys:** Up on the first row goes to the row of group names (test, behaviour, ...). There Left and Right change the group and the chosen name is clearly marked; Down or Enter goes back to the first row; Up does nothing. Down on the last row does nothing: the list no longer goes round. Tab and Shift+Tab still change the group from anywhere, and keep the group row chosen if it was. The hint line says what works where you are.
 - **Settings:** huh, one group per page, built from the same specs. Choices and toggles return a `Set` action at once; there is no save button. Numbers use an input checked with `options.Set`, and return `Set` only on Enter or when the field is left, never while typing. Esc closes and drops a number that was not finished.
-- **Help:** keys, commands, file use, where settings and the log are kept, and credits.
+- **Help:** at the top, centred: `slyde` in `Main` with the version in `Sub` beside it (`dev` for a build that is not a release; `--version` shows it in full), then `a minimal, offline typing test for your terminal`, then `free software · gpl-3.0`. Below it keys, commands, file use, where settings and the log are kept, and last the credits, which name only the work of others. Everything scrolls together. Narrow windows wrap or shorten the title lines, never cut them.
+- **Main colour:** beside each choice of the `colour` option, in the palette list and in settings, stands its dot (`DotFor`) and a space. It does not change what typing in the palette finds.
 - `NewPaletteAt` with an unknown ID, or a toggle, behaves like `NewPalette`. For a number it starts in the input box, ready to type. Esc there closes the palette, because there is no list behind it.
 - **Clicks:** the app finds the zone with `ui.Hit`, then passes its `ui.Action` to the screen's `Update` as a message and carries out what comes back. Zones of kind `None` are for the screen itself.
 - Every message the app does not use itself goes to the open screen's `Update`.
