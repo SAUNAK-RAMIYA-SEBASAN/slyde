@@ -26,6 +26,8 @@ slyde uses your terminal's theme and font, so it already looks like the rest of 
 
 <p align="center"><a href="assets/demo.webm">▶ Hear the keyboard sounds in a short video</a></p>
 
+[demo.webm](https://github.com/user-attachments/assets/abb869c5-50e8-452b-884b-1188b464385c)
+
 <p align="center"><b>⭐ If you like slyde or use it, <a href="https://github.com/SAUNAK-RAMIYA-SEBASAN/slyde">star the repo</a>. It helps other people find it.</b></p>
 
 ## What it does
