@@ -1,39 +1,39 @@
 
 
 
+                      keys
+                      enter                  new test
+                      esc                    command palette: every option and command
+                      ctrl+g                 help
+                      ctrl+s                 settings
+                      ctrl+t                 personal bests
+                      ctrl+backspace         delete a word (ctrl+w works too)
+                      ctrl+c                 quit
+                      shift + mouse          select text, in most terminals
 
+                      commands
+                      slyde                  start
+                      slyde file.txt         type your own text
+                      cat file.txt | slyde   type text from another command
+                      slyde --help           short help
+                      slyde --version        version
 
-                  keys
-                  enter                  new test
-                  esc                    command palette: every option and command
-                  ctrl+backspace         delete a word (ctrl+w works too)
-                  ctrl+c                 quit
-                  shift + mouse          select text, in most terminals
+                      your own text
+                      kind                   plain utf-8 text, up to 1 MiB and 5000 words
+                      scores                 shown, but not kept as a personal best
 
-                  commands
-                  slyde                  start
-                  slyde file.txt         type your own text
-                  cat file.txt | slyde   type text from another command
-                  slyde --help           short help
-                  slyde --version        version
+                      files
+                      settings               C:\Users\someone\AppData\Roaming\slyde\settings.json
+                      error log              C:\Users\someone\AppData\Local\slyde\slyde.log
+                      private                slyde never goes online, and never logs what you type
 
-                  your own text
-                  kind                   plain utf-8 text, up to 1 MiB and 5000 words
-                  scores                 shown, but not kept as a personal best
+                      credits
+                      monkeytype             the idea, word list and sounds (gpl-3.0)
+                      charm                  bubble tea, lip gloss, bubbles, huh and log
+                      oto                    sound output
+                      slyde                  free software, gpl-3.0
 
-                  files
-                  settings               C:\Users\someone\AppData\Roaming\slyde\settings.json
-                  error log              C:\Users\someone\AppData\Local\slyde\slyde.log
-                  private                slyde never goes online, and never logs what you type
-
-                  credits
-                  monkeytype             the idea, word list and sounds (gpl-3.0)
-                  charm                  bubble tea, lip gloss, bubbles, huh and log
-                  oto                    sound output
-                  slyde                  free software, gpl-3.0
-
-                  esc close
-
+                                                       esc close
 
 
 

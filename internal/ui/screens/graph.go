@@ -36,9 +36,6 @@ func graph(samples []engine.Sample, t theme.Theme, width, height int) []string {
 		mistakes = mistakes || s.Errors > 0
 	}
 	top := scaleTop(highest)
-	labelW := max(3, len(scaleLabel(top)), len(scaleLabel(top/2)))
-	cols := width - labelW - 2
-
 	rows := height - 2
 	legend := height >= 8
 	if legend {
@@ -47,6 +44,15 @@ func graph(samples []engine.Sample, t theme.Theme, width, height int) []string {
 	if mistakes {
 		rows--
 	}
+	// The labels take no more room than they need, so the graph fills its whole width.
+	labelW := len(scaleLabel(top))
+	if rows >= 5 {
+		labelW = max(labelW, len(scaleLabel(top/2)))
+	}
+	if mistakes {
+		labelW = max(labelW, len("err"))
+	}
+	cols := width - labelW - 2
 	points := group(samples, cols)
 	xs := positions(points, cols*2)
 
@@ -55,7 +61,7 @@ func graph(samples []engine.Sample, t theme.Theme, width, height int) []string {
 	}
 	var out []string
 	if legend {
-		text := t.Main.Render("⠒⠒ wpm") + "   " + t.Sub.Render("⠒⠒ raw")
+		text := t.Main.Render("⠒⠒ wpm") + "   " + t.Cool.Render("⠒⠒ raw")
 		out = append(out, strings.Repeat(" ", max(0, width-lipgloss.Width(text)))+text)
 	}
 
@@ -157,17 +163,18 @@ func between(distance, step, steps int) int {
 	return int(math.Round(float64(distance) * float64(step) / float64(steps)))
 }
 
-// drawRow puts the wpm line on top of the raw line. A cell has one colour, so wpm wins.
+// drawRow draws both lines. A cell has one colour, so where they share one, it gets that of wpm.
 func drawRow(wpm, raw []rune, t theme.Theme) string {
 	return runs(len(wpm), func(i int) (string, int) {
 		switch {
 		case wpm[i] != 0:
-			return string(0x2800 + wpm[i]), 1
+			// With the raw dots too, or the raw line would seem to stop here.
+			return string(0x2800 + (wpm[i] | raw[i])), 1
 		case raw[i] != 0:
 			return string(0x2800 + raw[i]), 2
 		}
 		return " ", 0
-	}, []lipgloss.Style{t.Text, t.Main, t.Sub})
+	}, []lipgloss.Style{t.Text, t.Main, t.Cool})
 }
 
 // runs draws cells, styling neighbours of the same kind together to keep the output small.

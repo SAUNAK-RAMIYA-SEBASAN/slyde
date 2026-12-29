@@ -1,0 +1,12 @@
+        personal bests
+
+ test          wpm  accuracy
+ time 15       104       97%
+ time 15 #     103       97%
+ time 15 @     102       97%
+ time 15 @ #   101       97%
+
+ words 20      100       97%
+ words 20 #     99       97%
+ ─────── more below ────────
+     esc back   ↑↓ scroll

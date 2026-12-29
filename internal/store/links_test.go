@@ -65,7 +65,7 @@ func TestSavingKeepsLinks(t *testing.T) {
 						write(t, dotfiles, "real-"+file, `{"version":1}`)
 					}
 				}
-				before, _ := os.ReadDir(config)
+				before := listDir(config)
 
 				s := open(t, config)
 				o, err := s.LoadOptions()
@@ -102,10 +102,10 @@ func TestSavingKeepsLinks(t *testing.T) {
 				if b, _ := again.Best("time-30"); b.WPM != 8 {
 					t.Errorf("the real best is %v", b.WPM)
 				}
-				if after, _ := os.ReadDir(config); len(after) != len(before) {
+				if after := listDir(config); len(after) != len(before) {
 					t.Errorf("config now holds %v", after)
 				}
-				if left, _ := os.ReadDir(dotfiles); len(left) != 2 {
+				if left := listDir(dotfiles); len(left) != 2 {
 					t.Errorf("dotfiles now holds %v", left)
 				}
 			})
@@ -159,7 +159,7 @@ func TestBadLinksGiveAnError(t *testing.T) {
 			if got, _ := s.LoadOptions(); got.Volume != 9 {
 				t.Error("the settings were not kept in memory")
 			}
-			if entries, _ := os.ReadDir(dir); len(entries) != 2 || !isLink(t, filepath.Join(dir, settingsName)) {
+			if entries := listDir(dir); len(entries) != 2 || !isLink(t, filepath.Join(dir, settingsName)) {
 				t.Errorf("the folder changed: %v", entries)
 			}
 		})

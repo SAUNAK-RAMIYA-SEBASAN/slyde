@@ -49,7 +49,7 @@ func TestPalettePictures(t *testing.T) {
 
 func TestPaletteListsEveryOption(t *testing.T) {
 	p := newTestPalette()
-	if got, want := len(p.items), len(options.Specs())+6; got != want {
+	if got, want := len(p.items), len(options.Specs())+7; got != want {
 		t.Errorf("%d items, want %d", got, want)
 	}
 	for _, spec := range options.Specs() {

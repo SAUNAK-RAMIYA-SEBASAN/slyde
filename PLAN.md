@@ -4,9 +4,9 @@
 
 - [x] **Step 1:** write the contract, rules, briefs and docs.
 - [x] **Step 2:** prove the risky parts. Clicks and held keys confirmed by the user.
-- [x] **Step 3:** start the workers. All four finished; reports are in `.agents/reports/`.
-- [x] **Step 4:** join, review and fix. All reviews passed; they are in `.agents/reviews/`.
-- [ ] **Step 5:** test the real app. *Lead's tests passed. Waiting for the user's own try in WezTerm.*
+- [x] **Step 3:** start the workers. All four finished;
+- [x] **Step 4:** join, review and fix. All reviews passed.
+- [ ] **Step 5:** test the real app. *Tested by the lead and tried by the user in WezTerm. Fixes and additions from that try are done and reviewed. Waiting for the user to try it again.*
 - [ ] **Step 6:** report.
 
 Each step needs the user's approval before it starts.
@@ -20,6 +20,7 @@ Each step needs the user's approval before it starts.
 - **Results:** wpm, accuracy, raw, characters, consistency, time, test type, personal best and a graph.
 - **Invalid tests:** under 50% accuracy, under 2 seconds, or idle for more than half the test.
 - **Settings:** command palette on Esc, and a settings page built with huh. Both use one shared option list.
+- **Personal bests page:** the best of every kind of test, on Ctrl+T.
 - **Your own text:** `slyde file.txt` or `cat file.txt | slyde`.
 - **Keyboard and mouse**, in-app help, `--help` and `--version`.
 - Windows, macOS and Linux, fully offline, one file to run.

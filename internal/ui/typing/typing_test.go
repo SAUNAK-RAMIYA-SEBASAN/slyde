@@ -66,7 +66,7 @@ func newRig(t testing.TB, o options.Options, text string, w, h int) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := New(o, theme.New(o.Icons, true))
+	m := New(o, theme.New(o.Icons, o.Colour, true))
 	m.SetSize(w, h)
 	return &rig{t: t, m: m, e: e, now: start}
 }
@@ -171,7 +171,7 @@ func (r *rig) picture() string {
 	} else {
 		fmt.Fprintf(&b, "cursor %d,%d\n", f.Cursor.X, f.Cursor.Y)
 	}
-	const letters = ".tsmaExkDW" // same order as the style constants; "." is none
+	const letters = ".tsmaExkDWgcpN" // same order as the style constants; "." is none
 	c := &r.m.c
 	for y := range c.h {
 		for _, cell := range c.cells[y*c.w : (y+1)*c.w] {
@@ -294,7 +294,7 @@ func TestEverySizeFits(t *testing.T) {
 			})
 		}
 	}
-	m := New(options.Default(), theme.New("unicode", false))
+	m := New(options.Default(), theme.New("unicode", "cyan", false))
 	m.SetSize(-5, -5)
 	m.Frame(nil, start)
 	m.SetSize(80, 24)
@@ -828,7 +828,7 @@ func TestKeymapNext(t *testing.T) {
 	}{{"", 'a'}, {"A", 'b'}, {"b", ' '}, {" ", 'c'}} {
 		r.typeText(step.typed)
 		got := r.m.litStyles(r.m.newScene(r.e, r.now))
-		if len(got) != 1 || got[step.want] != stKeyDown {
+		if len(got) != 1 || got[step.want] != stKeyNext {
 			t.Errorf("after %q: %v, want %q", step.typed, got, step.want)
 		}
 	}
@@ -960,7 +960,7 @@ func TestJoiningLettersKeepTheWidth(t *testing.T) {
 // Every character there is, before and after a letter, itself and other scripts.
 func TestEveryCharacterKeepsTheWidth(t *testing.T) {
 	const parts = 16
-	p := newPens(theme.New("unicode", true))
+	p := newPens(theme.New("unicode", "cyan", true))
 	for part := range rune(parts) {
 		t.Run("", func(t *testing.T) {
 			t.Parallel()

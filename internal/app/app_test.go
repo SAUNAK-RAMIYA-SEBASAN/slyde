@@ -275,7 +275,7 @@ func TestHeldKeys(t *testing.T) {
 
 	r = newRig(t, nil, nil)
 	r.keys("a", "b", "c")
-	r.sawRelease = true
+	r.released[tea.KeyBackspace] = true
 	r.keys("backspace", "backspace")
 	if typed(r) != 1 {
 		t.Error("held backspace should repeat")
@@ -600,7 +600,7 @@ func TestShiftedSymbolTwice(t *testing.T) {
 
 func TestInputMethodTextIsNotARepeat(t *testing.T) {
 	r := newRig(t, nil, nil)
-	r.sawRelease = true
+	r.released[tea.KeyExtended] = true
 	r.send(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "ab"})
 	r.send(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "cd"})
 	if n := len(r.eng.Word(0).Typed); n != 4 {

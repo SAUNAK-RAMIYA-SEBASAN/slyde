@@ -25,7 +25,7 @@ const (
 	Set                // change option ID to Value
 	Restart            // new words
 	Repeat             // same words again
-	Open               // open screen ID: "palette", "settings", "help"; for "palette", Value may name the option to open it at
+	Open               // open screen ID: "palette", "settings", "help", "bests"; for "palette", Value may name the option to open it at
 	Look               // ID: "single" or "default"
 	Quit
 )

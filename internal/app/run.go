@@ -35,7 +35,7 @@ const usage = `slyde, a small typing test for the terminal
   -h, --help               show this help
   -v, --version            show the version
 
-Inside slyde, press esc for every command and setting.
+Inside slyde, press esc for every command and setting, or ctrl+g for help.
 `
 
 // request is what the command line asks for.
@@ -163,7 +163,10 @@ func start(text *source.Text) int {
 
 	p := tea.NewProgram(m, tea.WithFPS(120))
 	m.quit = p.Quit
+	stop := make(chan struct{})
+	go watchSize(stop, checkSizeEvery, func() (int, int, error) { return term.GetSize(os.Stdout.Fd()) }, m.drawn.Load, p.Send)
 	_, err := p.Run()
+	close(stop)
 
 	lg.Error("save on quit", sv.finish(saveWait))
 	lg.Error("sound", snd.Err())

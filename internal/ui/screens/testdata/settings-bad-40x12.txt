@@ -1,12 +1,12 @@
- ‹ test 1/6 ›
+                test 1/6
 
- mode                 time
- time limit           3
- word count           50
- punctuation          off
- numbers              off
+ mode                              time
+ time limit                        [3 ]
+ word count                          50
+ punctuation                        off
+ numbers                            off
 
  time limit: enter a whole number from
- 10 to 3600
+               10 to 3600
 
- ←→ change   tab page   esc close
+   enter save   tab group   esc close

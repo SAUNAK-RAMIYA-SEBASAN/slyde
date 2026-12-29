@@ -67,7 +67,7 @@ func TestUnreadableSettingsAreNeverWritten(t *testing.T) {
 				t.Errorf("the user's file was replaced: %v", err)
 			}
 			for _, d := range []string{dir, filepath.Dir(real)} {
-				if entries, _ := os.ReadDir(d); len(entries) != 1 {
+				if entries := listDir(d); len(entries) != 1 {
 					t.Errorf("left behind: %v", entries)
 				}
 			}
@@ -212,7 +212,7 @@ func TestDamagedSettingsThatCannotBeRenamedAreKept(t *testing.T) {
 			if b, _ := os.ReadFile(filepath.Join(dir, settingsName)); string(b) != text {
 				t.Errorf("the user's file changed: %.80q", b)
 			}
-			if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+			if entries := listDir(dir); len(entries) != 1 {
 				t.Errorf("left behind: %v", entries)
 			}
 
@@ -248,7 +248,7 @@ func TestDamagedBestsThatCannotBeRenamedAreKept(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, bestsName)); string(b) != damaged {
 		t.Errorf("the user's file changed: %q", b)
 	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
+	if entries := listDir(dir); len(entries) != 2 {
 		t.Errorf("left behind: %v", entries)
 	}
 

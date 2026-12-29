@@ -73,7 +73,7 @@ func TestReview3LongCharacterCounts(t *testing.T) {
 			f := resultsFrame(d, size[0], size[1])
 			checkFrame(t, f, size[0], size[1])
 			text := ansi.Strip(f.Content)
-			for _, want := range []string{NewResults(d, testTheme()).(*results).characters() + " ", "87%", "2h 59m", "consistency", "104"} {
+			for _, want := range []string{ansi.Strip(NewResults(d, testTheme()).(*results).characters()) + " ", "87%", "2h 59m", "consistency", "104"} {
 				if !strings.Contains(text, want) {
 					t.Errorf("%v: %q is missing", size, want)
 				}

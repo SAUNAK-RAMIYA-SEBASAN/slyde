@@ -23,6 +23,10 @@ const (
 	stKey
 	stKeyDown
 	stKeyWrong
+	stGood
+	stCool
+	stSpecial
+	stKeyNext
 	styleCount
 
 	// stDim can be added to any style to make it faint.
@@ -44,6 +48,7 @@ func newPens(t theme.Theme) pens {
 		stText: t.Text, stSub: t.Sub, stMain: t.Main, stAccent: t.Accent,
 		stError: t.Error, stExtra: t.ErrorExtra,
 		stKey: t.Key, stKeyDown: t.KeyDown, stKeyWrong: t.KeyWrong,
+		stGood: t.Good, stCool: t.Cool, stSpecial: t.Special, stKeyNext: t.KeyNext,
 	}
 	var p pens
 	for i := stText; i < styleCount; i++ {

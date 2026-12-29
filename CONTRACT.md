@@ -63,6 +63,7 @@ type Options struct {
 	Hints        string `json:"hints"`
 	TypoDisplay  string `json:"typo_display"`
 	HideExtra    bool   `json:"hide_extra"`
+	Colour       string `json:"colour"`
 	Colourful    bool   `json:"colourful"`
 	FlipColours  bool   `json:"flip_colours"`
 	FocusWarning bool   `json:"focus_warning"`
@@ -129,6 +130,7 @@ func DefaultLook(o Options) Options
 | `live_wpm`, `live_acc` | toggle | off |
 | `bar`, `hints` | `always`, `hide` (while typing), `off` | `hide` |
 | `typo_display` | `off`, `below`, `replace` | `off` |
+| `colour` | `cyan`, `blue`, `magenta`, `green`, `yellow` | `cyan` |
 | `hide_extra`, `colourful`, `flip_colours` | toggle | off |
 | `focus_warning` | toggle | on |
 | `keymap` | `off`, `static`, `react`, `next` | `react` |
@@ -322,6 +324,7 @@ func (g *Generator) Next() (string, bool) // false only after Total words, if To
 ```
 
 - The list is monkeytype's `frontend/static/languages/english.json` at commit `b03a287`, embedded as one word per line in `internal/words/english.txt`.
+- The list has `I` with a capital. Without punctuation it comes out as `i`, because capitals belong to punctuation. With punctuation it stays `I` everywhere in a sentence.
 - Uses `math/rand/v2` with PCG. The same seed gives the same words.
 - A base word is never the same as either of the previous two.
 - **Numbers:** each word has a 10% chance to become 1 to 4 digits, with no leading zero.
@@ -439,6 +442,16 @@ func (s *Store) LoadOptions() (options.Options, error) // always usable, even wi
 func (s *Store) SaveOptions(o options.Options) error
 func (s *Store) Best(key string) (Best, bool)
 func (s *Store) Submit(key string, b Best) (isBest bool, previous Best, err error)
+
+// Entry is a saved best with its key taken apart again.
+type Entry struct {
+	Mode                 string // "time" or "words"
+	Limit                int
+	Punctuation, Numbers bool
+	Best
+}
+
+func (s *Store) Bests() []Entry
 ```
 
 - `ConfigDir` is `os.UserConfigDir()/slyde` and holds `settings.json` and `bests.json`. `StateDir` is `os.UserCacheDir()/slyde` and holds the log. If `SLYDE_HOME` is set, both use it, which makes a portable install and safe tests.
@@ -455,6 +468,8 @@ func (s *Store) Submit(key string, b Best) (isBest bool, previous Best, err erro
 - If a JSON file is a symbolic link, write to the file it points to and keep the link.
 - `Open` removes temporary files that a killed slyde left behind, next to each JSON file (or next to the file its link leads to). Only ordinary files, not links, whose name is exactly that file's name, a dot, digits and `.tmp`, and that are over one hour old, so a save by another copy is never touched. If removing fails, say nothing and try again next time.
 - Reread `bests.json` before each `Submit`, so two running copies do not erase each other. Keep at most 500 keys, dropping the oldest.
+- `Bests` lists every best: time before words, then by limit, then plain, punctuation, numbers, both. Keys that `Key` could never have made (or with a limit outside the range of the option) are left out of the list but stay in the file. Like `Best`, it never waits for the disk.
+- **Two copies saving at the same moment:** reading, changing and writing a JSON file happens while holding a lock that the operating system gives (`LockFileEx` on Windows, `flock` elsewhere, both from `golang.org/x/sys`) on the file `slyde.lock` in the settings folder. The system frees it when a program ends, even in a crash, so it can never stay stuck. Try for at most 500 ms. If the lock can't be had (another copy hangs, or the disk does not support locks), save anyway: losing the lock must never lose a save. The lock file stays there, is empty, and is never deleted, since deleting it would let two copies hold different locks. No lock when working in memory only.
 - Folders are 0700 and files 0600.
 - Reject NaN, infinite and negative numbers when loading and saving.
 
@@ -502,7 +517,7 @@ const (
 	Set                // change option ID to Value
 	Restart            // new words
 	Repeat             // same words again
-	Open               // open screen ID: "palette", "settings", "help"; for "palette", Value may name the option to open it at
+	Open               // open screen ID: "palette", "settings", "help", "bests"; for "palette", Value may name the option to open it at
 	Look               // ID: "single" or "default"
 	Quit
 )
@@ -521,7 +536,8 @@ import "charm.land/lipgloss/v2"
 
 type Theme struct {
 	Text, Sub, Main, Accent, Error, ErrorExtra lipgloss.Style
-	Key, KeyDown, KeyWrong                     lipgloss.Style
+	Good, Cool, Special                        lipgloss.Style // right and best, raw speed, consistency
+	Key, KeyDown, KeyNext, KeyWrong            lipgloss.Style
 	Icons                                      Icons
 	Colour                                     bool // false when the terminal has no colour
 }
@@ -529,9 +545,10 @@ type Theme struct {
 type Icons struct {
 	Logo, Time, Words, Punctuation, Numbers, Custom string
 	Language, Stop, Settings, Help, Next, Repeat    string
+	Bests                                           string
 }
 
-func New(icons string, colour bool) Theme
+func New(icons, mainColour string, colour bool) Theme
 ```
 
 Only `theme` picks colours. Other packages use its styles and never name a colour.
@@ -569,7 +586,10 @@ func (m *Model) Frame(e *engine.Engine, now time.Time) ui.Frame
 - `Frame` draws the whole typing screen: header, mode bar, status line, counter, words, keymap and hints. It must not change what a second call returns.
 - **Wrapping:** never split a word, unless it is wider than the line. Extra typed letters count towards the width. A line already typed never re-wraps. The current line stays on row 2 once past the first line (row 1 when `lines` is 1).
 - `lines=0` shows all lines in ModeWords and ModeText, up to what fits. In ModeTime it means 3.
-- **Tape:** `tape_letter` keeps the caret in the middle column and moves the text. `tape_word` keeps the start of the current word there. Text at both ends dims over the last 6 cells.
+- **Tape:** `tape_letter` keeps the caret in the middle column and moves the text. `tape_word` keeps the start of the current word there. A word is shown whole or not at all: a word that does not fit completely on its side is left out. The outermost shown word on each side is dimmed, all of it, unless it is the word being typed, which is never dimmed or left out. Only a word being typed that is too long for its side is cut at the window's edge.
+- **Centring:** with wrapped lines, the block of words is centred by its longest line, not by the room it could use, so the empty space on both sides differs by one cell at most. To keep the text from jumping sideways while typing, the position is worked out from the lines that are visible when the test starts, and kept until the next `Reset`, a new width or a change of options. A new height alone does not move it. Later lines may be longer, so the block then moves left only as far as needed to keep `max_width` inside the window. The counter and the "below" row line up with the words. Everything else (mode bar, status line, keymap, hints, bar counter) is centred in the window by the same rule at every size.
+- **Header:** `slyde` on the left; `bests`, `settings` and `help` on the right, in that order, each with its icon. The `? help` text stays as it is. When it does not fit, drop `bests` first, then the icons.
+- **Colours:** typed letters `Text`, or `Main` in colourful mode. Header icons: logo and name `Main`, bests `Accent`, settings `Cool`, help `Special`; the words beside them `Sub`. Live WPM `Main`, live accuracy `Good`. A key typed right lights in `KeyDown`, a wrong one in `KeyWrong`, and `keymap=next` uses `KeyNext`.
 - **Widths:** measure cells with `lipgloss.Width`, never `len`.
 - **Highlight:** `letter` colours typed letters as they are typed. `word` colours the whole current word. `next_*` adds the following one, two or three words. `off` shows only errors.
 - With a word highlight, a `Blocked` word is drawn fully in the error style, as monkeytype does. With `letter`, only the next letter is.
@@ -627,11 +647,27 @@ func NewPalette(o options.Options, t theme.Theme) Screen // Frame is just the bo
 func NewPaletteAt(o options.Options, optionID string, t theme.Theme) Screen // starts at that option's list or number box
 func NewSettings(o options.Options, t theme.Theme) Screen
 func NewHelp(o options.Options, t theme.Theme) Screen
+
+// BestRow is one line of the personal bests page.
+type BestRow struct {
+	Mode                              string // "time" or "words"
+	Limit                             int
+	Punctuation, Numbers              bool
+	WPM, Raw, Accuracy, Consistency   float64
+	At                                time.Time
+}
+
+func NewBests(rows []BestRow, t theme.Theme) Screen // rows are already in order
 ```
 
 - **Results:** WPM and raw are rounded. Accuracy and consistency are rounded down, so 99.9 never shows as 100. An invalid test says why, for example `invalid: accuracy under 50%`, and never shows as a best.
+- **Results layout:** graph and details share one block, centred in the window. The details (test type, raw, characters, consistency, time) are spread over the full width of the block with equal gaps, give or take one cell: the first starts at its left edge and the last ends at its right edge. Buttons and the best line are centred. If they do not fit, keep today's narrow layouts, centred.
+- **Results colours:** WPM number and line `Main`, accuracy `Good`, raw number and line `Cool`, consistency `Special`, time `Accent`, characters `Text` with the wrong, extra and missed counts in `Error` when above 0. A new best is `Good`, with ", was 97" in `Sub`. Labels stay `Sub`. Where both lines share a cell, the dots of both are drawn in the WPM colour.
+- **Bests page:** a title, then one row per best under column names: test (`time 30`, `words 50`, with `punctuation` and `numbers` added), wpm, raw, accuracy, consistency, date (`2026-12-29`, local time). Whole block centred. An empty line between time and words. Same rounding and colours as the results. Up/down or ctrl+p/ctrl+n, pgup/pgdown, home/end and the mouse wheel scroll when it does not fit, and it shows that there is more. Narrow windows drop raw, then consistency, then date, and shorten `punctuation` and `numbers` to their icons. Never cut a value. A best without a date shows `-`. A `[]BestRow` message replaces the rows and keeps the scroll position. With no bests: `no personal bests yet` and `finish a test to set one`. Esc closes it.
+- **Centring:** every page is centred by the width of what it really draws, at every size; left and right empty space differ by one cell at most. The palette box is centred by the app.
 - **Graph:** WPM and raw lines in braille dots, error marks, a labelled scale from 0 to a round number above the maximum, and seconds along the bottom. When there are more samples than columns, average each group for the lines and add up its errors. It is dropped when under 30 columns or 6 rows.
-- **Palette:** built from `options.Specs()`, plus restart, both looks, settings, help and quit. Type to filter: every typed word must appear in the title, group or choice, ignoring case. Up/down or ctrl+p/ctrl+n move, Enter picks, Esc goes back one level and then closes. A choice opens a second list with the current value marked. A number opens an input that shows its range. Bad input shows the reason and stays open.
+- **Palette:** built from `options.Specs()`, plus restart, both looks, personal bests, settings, help and quit. Type to filter: every typed word must appear in the title, group or choice, ignoring case. Up/down or ctrl+p/ctrl+n move, Enter picks, Esc goes back one level and then closes. A choice opens a second list with the current value marked. A number opens an input that shows its range. Bad input shows the reason and stays open.
+- **Settings keys:** Up on the first row goes to the row of group names (test, behaviour, ...). There Left and Right change the group and the chosen name is clearly marked; Down or Enter goes back to the first row; Up does nothing. Down on the last row does nothing: the list no longer goes round. Tab and Shift+Tab still change the group from anywhere, and keep the group row chosen if it was. The hint line says what works where you are.
 - **Settings:** huh, one group per page, built from the same specs. Choices and toggles return a `Set` action at once; there is no save button. Numbers use an input checked with `options.Set`, and return `Set` only on Enter or when the field is left, never while typing. Esc closes and drops a number that was not finished.
 - **Help:** keys, commands, file use, where settings and the log are kept, and credits.
 - `NewPaletteAt` with an unknown ID, or a toggle, behaves like `NewPalette`. For a number it starts in the input box, ready to type. Esc there closes the palette, because there is no list behind it.
@@ -647,8 +683,9 @@ func NewHelp(o options.Options, t theme.Theme) Screen
 
 - One root Bubble Tea model with one active screen and an optional palette on top.
 - **Key order:** Ctrl+C always quits. Then the open screen or palette gets the key. On the typing screen: Esc opens the palette, then the restart key, then deleting, then letters.
+- **Shortcuts**, from anywhere except the "make the window bigger" screen: `ctrl+g` help, `ctrl+s` settings, `ctrl+t` personal bests. They close the palette. The three pages replace each other instead of piling up, so Esc goes back to where you were before (typing or results). Pressing the shortcut of the open page does nothing. When a save finishes while the bests page is open, the app sends it the new rows. The help page lists them, and the palette shows each beside its entry. The header stays as it is.
 - **Deleting:** `backspace` deletes a letter. `ctrl+backspace`, `alt+backspace`, `ctrl+w` and `ctrl+h` delete the word.
-- **Letters:** every rune of `key.Text` goes to the engine. A held letter types once, as in monkeytype. Ignore a printable press if `IsRepeat` is set, or if all of these are true: a release has been seen in this run, the same `Key.Code` is still down, and its last press was under 1.1 s ago. An ignored repeat still updates that last-press time. Forget all held keys on focus loss. Match on `Key.Code`, because Shift may be released first. A release forgets both its `Code` and its `ShiftedCode`; if neither was down, forget all held keys, because some terminals report a shifted symbol under one code when pressed and another when released. `KeyExtended` (input methods) is never a held key. Held backspace does repeat. Terminals that report neither releases nor repeats cannot support this, so there the 20 extra letter cap is the limit.
+- **Letters:** every rune of `key.Text` goes to the engine. A held letter types once, as in monkeytype. Ignore a printable press if `IsRepeat` is set, or if all of these are true: this key has been released before in this run, the same `Key.Code` is still down, and its last press was under 1.1 s ago. An ignored repeat still updates that last-press time. Forget all held keys on focus loss. Match on `Key.Code`, because Shift may be released first. A release forgets both its `Code` and its `ShiftedCode`; if neither was down, forget all held keys, because some terminals report a shifted symbol under one code when pressed and another when released. `KeyExtended` (input methods) is never a held key. Held backspace does repeat. **By speed:** some terminals (WezTerm on Windows) report neither releases nor repeats. So a press is also a repeat when it comes 10 to 100 ms after the last press of the same key, and that key has already come again after a pause of 200 ms or more, with no other key in between. That is the rhythm of a held key on every system. This types one extra letter, because the first repeat looks just like a double letter. Letters that arrive in a burst (under 10 ms apart), such as `www` or `...` over a slow connection, are all kept. The rule always applies, since other programs in between can invent releases.
 - `Repeat` gives the same words as the test just finished, also after other options were changed. Changing the test itself (mode, length, punctuation, numbers) gives other words.
 - The restart key also works on the results page. For the user's own text it starts the same text again.
 - Opening the palette or changing any option in the `test` or `behaviour` groups resets a running test.
@@ -656,10 +693,11 @@ func NewHelp(o options.Options, t theme.Theme) Screen
 - When the restart key is Enter, the results page handles it, because Enter also picks its buttons and starts on "next test".
 - Messages on the last row are at most 30 characters, so they fit the narrowest window. They show one after another, never the same one twice at once, and are drawn under the palette. The key that clears "press any key to focus" also does its normal work, so nobody loses a letter.
 - Pasted text is ignored on the typing screen.
-- **Ticks:** only while Running, every 100 ms or at the deadline if that is sooner, plus one for a key fading out. None when idle. Each tick carries the test's number, and old ones are ignored.
+- **Ticks:** only while Running, every 100 ms or at the deadline if that is sooner, plus one for a key fading out. None when idle, apart from the size check, which costs almost nothing. Each tick carries the test's number, and old ones are ignored.
 - **Sound:** Correct plays the click. Wrong plays the error sound, or the click if the error sound is off. Deleted plays the click. Ignored is silent.
 - **View flags:** alternate screen, focus reports, click mouse mode, and key event types so releases arrive where supported.
 - **Small windows:** drop hints, then the keymap, then the mode bar, then the header. Below 30 x 6, show only "make the window bigger". No size may panic, including 0 x 0.
+- **Size:** a size report can get lost, for example when a font change and a window manager resize the window at almost the same time. So the app compares the real size with the one it draws for twice a second, and when they differ it acts as if the report had come. 300 ms after the last size change it also redraws everything once. Nothing is drawn when the size is right.
 - **Crashes:** Bubble Tea restores the terminal. Log the panic, print one line with the log's path, exit 1.
 - **Saving** runs in one background worker, in order, not in the update loop. On quit the app waits up to 2 s for it to finish. A failed save shows a short notice and is logged. The app keeps running.
 
@@ -701,7 +739,7 @@ func NewHelp(o options.Options, t theme.Theme) Screen
 Every review follows these rules, now and for later changes.
 
 1. **Nobody reviews their own code.** The lead's own code (`app`, `main.go`, `options`, `ui`, `ui/theme`) is reviewed by a worker.
-2. **Every finding is written down** in `.agents/reviews/<package>.md` with a number, how bad it is, the file and line, and the steps that show it.
+2. **Every finding is written down** in a review file per package, with a number, how bad it is, the file and line, and the steps that show it.
    - **Must fix:** crash, hang, lost data, security problem, wrong score, or anything that breaks this contract.
    - **Should fix:** clearly worse for the user, but still works.
    - **Optional:** everything else.

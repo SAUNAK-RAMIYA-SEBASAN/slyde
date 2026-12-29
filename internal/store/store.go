@@ -64,6 +64,7 @@ func Open(dir string) (*Store, error) {
 		return s, fmt.Errorf("open the settings folder, so nothing will be saved: %w", err)
 	}
 	s.dir = abs
+	defer s.lock()() // a damaged file is renamed here, maybe while another copy saves
 	s.bestsErr = s.mergeBests()
 	for _, name := range []string{settingsName, bestsName} {
 		removeLeftovers(filepath.Join(abs, name), time.Now())
@@ -93,6 +94,7 @@ func (s *Store) LoadOptions() (options.Options, error) {
 	if s.dir == "" {
 		return options.Default(), bestsErr
 	}
+	defer s.lock()()
 	o, badIDs, err := readSettings(filepath.Join(s.dir, settingsName))
 	switch {
 	case errors.Is(err, errMissing):
@@ -158,6 +160,7 @@ func (s *Store) SaveOptions(o options.Options) error {
 	if s.noSave != nil {
 		return fmt.Errorf("save settings: the file is left alone in this run: %w", s.noSave)
 	}
+	defer s.lock()()
 	path := filepath.Join(s.dir, settingsName)
 	merged, err := s.mergeSettings(path, o)
 	if err != nil {

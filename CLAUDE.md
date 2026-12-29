@@ -23,7 +23,6 @@ A small, cosy, offline monkeytype for the terminal. Go and Bubble Tea v2. GPL-3.
 | `docs/UI.md` | screen layouts and colours |
 | `docs/LIBRARIES.md` | library versions, correct usage, traps |
 | `docs/ERRORS.md` | mistakes made and how they were fixed |
-| `.agents/` | one brief per worker |
 
 ## Commands
 

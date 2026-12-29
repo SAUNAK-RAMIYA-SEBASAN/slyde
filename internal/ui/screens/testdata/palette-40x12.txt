@@ -4,8 +4,8 @@
 │ restart test                     │
 │ single line look                 │
 │ default look                     │
-│ settings                         │
-│ help                             │
+│ personal bests            ctrl+t │
+│ settings                  ctrl+s │
 │                                  │
 │ start again with new words       │
 │                                  │

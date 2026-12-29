@@ -1,0 +1,40 @@
+                                                     personal bests
+
+                  test                             wpm    raw    accuracy    consistency    date
+                  time 15                          104    110         97%            82%    2026-12-01
+                  time 15 numbers                  103    110         97%            82%    2026-12-02
+                  time 15 punctuation              102    110         97%            82%    2026-12-03
+                  time 15 punctuation numbers      101    110         97%            82%    2026-12-04
+                  time 30                          100    110         97%            82%    2026-12-05
+                  time 30 numbers                   99    110         97%            82%    2026-12-06
+                  time 30 punctuation               98    110         97%            82%    2026-12-07
+                  time 30 punctuation numbers       97    110         97%            82%    2026-12-08
+                  time 45                           96    110         97%            82%    2026-12-09
+                  time 45 numbers                   95    110         97%            82%    2026-12-10
+                  time 45 punctuation               94    110         97%            82%    2026-12-11
+                  time 45 punctuation numbers       93    110         97%            82%    2026-12-12
+                  time 60                           92    110         97%            82%    2026-12-13
+                  time 60 numbers                   91    110         97%            82%    2026-12-14
+                  time 60 punctuation               90    110         97%            82%    2026-12-15
+                  time 60 punctuation numbers       89    110         97%            82%    2026-12-16
+                  time 75                           88    110         97%            82%    2026-12-17
+                  time 75 numbers                   87    110         97%            82%    2026-12-18
+                  time 75 punctuation               86    110         97%            82%    2026-12-19
+                  time 75 punctuation numbers       85    110         97%            82%    2026-12-20
+
+                  words 60                          84    110         97%            82%    2026-12-21
+                  words 60 numbers                  83    110         97%            82%    2026-12-22
+                  words 60 punctuation              82    110         97%            82%    2026-12-23
+                  words 60 punctuation numbers      81    110         97%            82%    2026-12-24
+                  words 70                          80    110         97%            82%    2026-12-25
+                  words 70 numbers                  79    110         97%            82%    2026-12-26
+                  words 70 punctuation              78    110         97%            82%    2026-12-27
+                  words 70 punctuation numbers      77    110         97%            82%    2026-12-28
+                  words 80                          76    110         97%            82%    2026-12-01
+                  words 80 numbers                  75    110         97%            82%    2026-12-02
+                  words 80 punctuation              74    110         97%            82%    2026-12-03
+                  words 80 punctuation numbers      73    110         97%            82%    2026-12-04
+                  words 90                          72    110         97%            82%    2026-12-05
+                  words 90 numbers                  71    110         97%            82%    2026-12-06
+                  ──────────────────────────────────── more below ────────────────────────────────────
+                                                  esc back   ↑↓ scroll

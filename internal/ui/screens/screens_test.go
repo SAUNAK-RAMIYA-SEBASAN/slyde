@@ -23,7 +23,7 @@ var update = flag.Bool("pictures", false, "save new pictures")
 
 var sizes = [][2]int{{120, 40}, {80, 24}, {40, 12}}
 
-func testTheme() theme.Theme { return theme.New("unicode", true) }
+func testTheme() theme.Theme { return theme.New("unicode", "cyan", true) }
 
 func plainText(f ui.Frame) string {
 	lines := strings.Split(ansi.Strip(f.Content), "\n")
@@ -148,6 +148,7 @@ func allScreens() map[string]Screen {
 		"palette":  NewPalette(o, th),
 		"settings": NewSettings(o, th),
 		"help":     NewHelp(o, th),
+		"bests":    NewBests(sampleBests(40), th),
 	}
 }
 
@@ -178,7 +179,8 @@ func TestEverySizeIsSafe(t *testing.T) {
 func TestFrameDoesNotChangeAnything(t *testing.T) {
 	for name, s := range allScreens() {
 		s.SetSize(80, 24)
-		if s.Frame().Content != s.Frame().Content {
+		first := s.Frame().Content
+		if s.Frame().Content != first {
 			t.Errorf("%s: two frames in a row differ", name)
 		}
 	}
@@ -202,10 +204,10 @@ func TestEveryOptionValueDraws(t *testing.T) {
 			if err := o.Set(spec.ID, v); err != nil {
 				t.Fatal(err)
 			}
-			th := theme.New(o.Icons, true)
+			th := theme.New(o.Icons, o.Colour, true)
 			d := sampleData()
 			d.Options = o
-			for _, s := range []Screen{NewResults(d, th), NewPalette(o, th), NewSettings(o, th), NewHelp(o, th)} {
+			for _, s := range []Screen{NewResults(d, th), NewPalette(o, th), NewSettings(o, th), NewHelp(o, th), NewBests(sampleBests(3), th)} {
 				s.SetSize(80, 24)
 				if s.Frame().Content == "" {
 					t.Errorf("%s=%s drew nothing", spec.ID, v)
@@ -219,7 +221,7 @@ func TestNewThemeShowsAtOnce(t *testing.T) {
 	for name, s := range allScreens() {
 		s.SetSize(80, 24)
 		before := s.Frame().Content
-		s.SetTheme(theme.New("unicode", false))
+		s.SetTheme(theme.New("unicode", "cyan", false))
 		after := s.Frame()
 		if after.Content == before {
 			t.Errorf("%s ignored the new theme", name)

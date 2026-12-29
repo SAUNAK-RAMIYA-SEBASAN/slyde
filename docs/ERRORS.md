@@ -14,9 +14,37 @@ Newest first. Copy this form:
 - **Next time:**
 ```
 
+## 2026-12-29: half-dimmed words and a text that looked off centre
+- **Who:** typing
+- **What happened:** the single moving line dimmed and cut words in the middle, and wrapped lines had more empty space on the right than on the left.
+- **Cause:** the ends were counted in cells, not words, and the lines were centred by the room they could use, not by what was in them. The saved pictures showed both, but were only compared with themselves.
+- **Fix:** whole words only, and lines centred by the longest one. A test now measures the empty space on both sides at every width from 30 to 220.
+- **Next time:** measure what the eye sees in the finished picture. A saved picture only proves that nothing changed.
+
+## 2026-12-29: held keys were only tested inside Herdr
+- **Who:** lead
+- **What happened:** holding a letter typed about 20 of them when the user ran slyde directly in WezTerm.
+- **Cause:** the key test had run inside Herdr, which reports key releases. The notes called that "WezTerm, Herdr", as if both did. WezTerm alone reports none.
+- **Fix:** the rhythm of a held key (a pause, then presses under 100 ms apart) now counts as held (`CONTRACT.md`, section 13). A first version that only looked at speed lost the third letter of `www` in a burst; core found that before it was used.
+- **Next time:** test in the terminal the user really uses, and write down exactly where a result came from.
+
 If the same mistake happens again, do not add a second entry. Improve the "Next time" line of the first one.
 
 ---
+
+## 2026-12-29: pages looked off centre
+- **Who:** screens
+- **What happened:** the user saw settings and help sit left of the middle.
+- **Cause:** pages were centred by the width planned for them, but the text filled only part of it. The tests checked the size of the picture, not where the text was in it.
+- **Fix:** every part of a page is centred by the width it really draws (`addCentred`), and a test measures the empty space on both sides at widths 30 to 220.
+- **Next time:** for anything about position, measure the finished picture.
+
+## 2026-12-29: two copies saving at the same moment could lose a best or a setting
+- **Who:** system
+- **What happened:** both copies read the file, then both wrote it, so the first change was gone. It was known, and seen again as soon as a test with two processes ran without a lock.
+- **Cause:** rereading before a save makes the gap small but does not close it.
+- **Fix:** a lock from the operating system on `slyde.lock` around reading, changing and writing.
+- **Next time:** test shared files with two real processes. Check after every save, not only at the end: the next save writes the lost value again and hides the loss.
 
 ## 2026-12-28: a save threw away changes made by someone else
 - **Who:** system
@@ -86,7 +114,7 @@ If the same mistake happens again, do not add a second entry. Improve the "Next 
 - **What happened:** the review found that the palette did not show a number's range in windows of 6 to 10 rows, and that long character counts were cut off on the results page.
 - **Cause:** the size tests only checked that nothing panicked and that the picture had the right size, not that the text was still there. Test data used short values.
 - **Fix:** the range and the reason take lines from the list when the window is short, and the counts column grows.
-- **Next time:** for each thing the contract says must be shown, search for it in the picture at the smallest size the app allows and with the longest real value. It happened again with the personal best and invalid lines at 30 columns: compare whole lines, for every possible text.
+- **Next time:** for each thing the contract says must be shown, search for it in the picture at the smallest size the app allows and with the longest real value. It happened again with the personal best and invalid lines at 30 columns: compare whole lines, for every possible text. It happened a third time with the number rows of the results page: check every line of a page, not only the one that was reported.
 
 ## 2026-12-28: escape codes from an environment variable reached the screen
 - **Who:** screens

@@ -1,12 +1,12 @@
- ‹ test 1/6 ›
+                test 1/6
 
- mode               ‹ time ›
- time limit           30
- word count           50
- punctuation          off
- numbers              off
+ mode                          ‹ time ›
+ time limit                          30
+ word count                          50
+ punctuation                        off
+ numbers                            off
 
- end after a set time or a set number
- of words
+  end after a set time or a set number
+                of words
 
- ←→ change   tab page   esc close
+   ←→ change   tab group   esc close

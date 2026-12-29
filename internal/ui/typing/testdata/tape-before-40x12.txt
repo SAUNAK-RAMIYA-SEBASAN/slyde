@@ -11,7 +11,7 @@
             ───────────────             |
                                         |
 cursor 20,5
-..mmmmmmm..........ssssssssss...ssssss..|
+..mmmmmmm..........ccsssssssssssppssss..|
 ........................................|
 .......mmmmssssssssssssmmsssssss........|
 ........................................|

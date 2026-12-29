@@ -3,12 +3,14 @@ package screens
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/engine"
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/options"
@@ -113,10 +115,10 @@ func (r *results) Frame() ui.Frame {
 	} else {
 		b = r.small()
 	}
-	return b.frame((r.width-b.width())/2, (r.height-len(b.lines))/2, r.width, r.height)
+	return b.frame(0, (r.height-len(b.lines))/2, r.width, r.height)
 }
 
-// large puts big numbers beside the graph.
+// large puts big numbers beside the graph, with the details spread out under both.
 func (r *results) large() block {
 	const left = 18
 	width := min(r.width-8, 110)
@@ -125,10 +127,10 @@ func (r *results) large() block {
 	numbers := []string{r.t.Sub.Render("wpm")}
 	numbers = append(numbers, bigNumber(whole(r.d.Result.WPM), "", r.t.Main)...)
 	numbers = append(numbers, "", r.t.Sub.Render("acc"))
-	numbers = append(numbers, bigNumber(floor(r.d.Result.Accuracy), "%", r.t.Main)...)
+	numbers = append(numbers, bigNumber(floor(r.d.Result.Accuracy), "%", r.t.Good)...)
 	chart := r.drawn(width-left, height)
 
-	var b block
+	var top, b block
 	for i := range height {
 		line := ""
 		if i < len(numbers) {
@@ -138,46 +140,66 @@ func (r *results) large() block {
 		if i < len(chart) {
 			line += chart[i]
 		}
-		b.add(fit(line, width))
+		top.add(fit(line, width))
 	}
+	top.add("")
+	top.add(r.details(width)...)
+	b.addCentred(top, r.width)
 	b.add("")
-	b.add(r.details(width)...)
-	b.add("", centred(r.verdict(width), width), "")
-	row := r.buttonRow(5, true)
-	b.addBlock(row, (width-row.width())/2)
-	b.add("", centred(r.hints(width), width))
+	b.addCentred(text(r.verdict(width)), r.width)
+	b.add("")
+	b.addCentred(r.buttonRow(5, true), r.width)
+	b.add("")
+	b.addCentred(text(r.hints(width)), r.width)
 	return b
 }
 
-// details is a table: a row of labels with the values underneath.
+// details is a table: a row of labels with the values underneath. The columns are spread evenly,
+// from the left edge to the right edge.
 func (r *results) details(width int) []string {
-	res := r.d.Result
-	kind := r.testType()
+	res, t := r.d.Result, r.t
+	column := func(label, value string, style lipgloss.Style) []string {
+		return []string{t.Sub.Render(label), style.Render(value)}
+	}
+	kind := []string{t.Sub.Render("test type")}
+	for _, line := range r.testType() {
+		kind = append(kind, t.Text.Render(line))
+	}
 	columns := [][]string{
-		append([]string{"test type"}, kind...),
-		{"raw", whole(res.Raw)},
-		{"characters", r.characters()},
-		{"consistency", floor(res.Consistency) + "%"},
-		{"time", duration(res.Duration)},
+		kind,
+		column("raw", whole(res.Raw), t.Cool),
+		{t.Sub.Render("characters"), r.characters()},
+		column("consistency", floor(res.Consistency)+"%", t.Special),
+		column("time", duration(res.Duration), t.Accent),
 	}
-	rows := 0
-	for _, c := range columns {
-		rows = max(rows, len(c))
+	const smallestGap = 2
+	gaps := len(columns) - 1
+	widths := make([]int, len(columns))
+	free := width
+	for i, c := range columns {
+		widths[i] = text(c...).width()
+		free -= widths[i]
 	}
+	// Only a file name can be too long. It gives way, the numbers never do.
+	if short := gaps*smallestGap - free; short > 0 {
+		cut := min(short, widths[0]-len("test type"))
+		widths[0] -= cut
+		free += cut
+	}
+	free = max(free, gaps*smallestGap)
+
 	// The table always takes four rows, so the page does not depend on the test.
-	rows = max(rows, 4)
-	widths := columnWidths(columns, width)
-	out := make([]string, rows)
+	out := make([]string, 4)
 	for i := range out {
 		for c, column := range columns {
-			text := ""
+			cell := ""
 			if i < len(column) {
-				text = column[i]
+				cell = column[i]
 			}
-			if i > 0 {
-				out[i] += r.t.Main.Render(fit(text, widths[c]-2)) + "  "
-			} else {
-				out[i] += r.t.Sub.Render(fit(text, widths[c]-2)) + "  "
+			out[i] += fit(cell, widths[c])
+			if c < gaps {
+				// Counting from the start each time shares out the cells that are left over.
+				out[i] += strings.Repeat(" ", free*(c+1)/gaps-free*c/gaps)
 			}
 		}
 		out[i] = fit(out[i], width)
@@ -185,44 +207,35 @@ func (r *results) details(width int) []string {
 	return out
 }
 
-// columnWidths gives long character counts more room, taken from the columns beside them.
-func columnWidths(columns [][]string, width int) []int {
-	needed := func(i int) int { return max(lipgloss.Width(columns[i][0]), lipgloss.Width(columns[i][1])) + 2 }
-	widths := []int{18, 10, max(18, needed(2)), 15, needed(4)}
-	total := 0
-	for _, w := range widths {
-		total += w
-	}
-	for _, i := range []int{1, 3} {
-		cut := max(0, min(total-width, widths[i]-needed(i)))
-		widths[i] -= cut
-		total -= cut
-	}
-	return widths
-}
-
 // small stacks everything as plain text, for windows under 80 by 24.
 func (r *results) small() block {
 	res, width := r.d.Result, r.width
-	pair := func(label, value string) string {
-		return r.t.Sub.Render(label+" ") + r.t.Main.Render(value)
+	pair := func(label, value string, style lipgloss.Style) string {
+		return r.t.Sub.Render(label+" ") + style.Render(value)
 	}
-	center := func(parts ...string) string {
-		return fit(centred(strings.Join(parts, "   "), width), width)
+	center := func(line string) string { return fit(centred(line, width), width) }
+	join := func(parts ...string) string {
+		return fitting(width, strings.Join(parts, "   "), strings.Join(parts, "  "))
 	}
-	top := center(pair("wpm", whole(res.WPM)), pair("acc", floor(res.Accuracy)+"%"))
-	middle := []string{
-		center(pair("raw", whole(res.Raw)), pair("consistency", floor(res.Consistency)+"%")),
-		center(pair("chars", r.characters()), pair("time", duration(res.Duration))),
-		center(r.t.Sub.Render(strings.Join(r.testType(), "  "))),
+	top := center(join(pair("wpm", whole(res.WPM), r.t.Main), pair("acc", floor(res.Accuracy)+"%", r.t.Good)))
+	middle := []string{center(join(pair("raw", whole(res.Raw), r.t.Cool), pair("consistency", floor(res.Consistency)+"%", r.t.Special)))}
+	chars, took := r.t.Sub.Render("chars ")+r.characters(), duration(res.Duration)
+	counts := fitting(width, join(chars, pair("time", took, r.t.Accent)), r.characters()+"  "+r.t.Accent.Render(took))
+	if lipgloss.Width(counts) <= width {
+		middle = append(middle, center(counts))
+	} else {
+		middle = append(middle, center(r.characters()), center(pair("time", took, r.t.Accent)))
+	}
+	// The kind of test is what the user already knows, so it goes first when the window is too short.
+	if len(middle)+4 <= max(6, r.height) {
+		middle = append(middle, center(r.t.Sub.Render(r.typeLine(width))))
 	}
 	verdict := center(r.verdict(width))
-	row := r.buttonRow(3, width >= 40)
 
-	// Without spacing this takes 6 rows. Spend the rest on blank lines, then hints, then the graph.
-	spare := r.height - 6
+	// Spend the rows that are left on blank lines, then hints, then the graph.
+	spare := r.height - len(middle) - 3
 	blank := func(b *block) {
-		if r.height >= 9 {
+		if spare >= 3 {
 			b.add("")
 		}
 	}
@@ -239,7 +252,7 @@ func (r *results) small() block {
 	blank(&b)
 	b.add(verdict)
 	blank(&b)
-	b.addBlock(row, (width-row.width())/2)
+	b.addCentred(r.buttonRow(3, width >= 40), width)
 	if spare >= 5 {
 		b.add("", center(r.hints(width)))
 	}
@@ -283,6 +296,25 @@ func (r *results) ownText() bool {
 	return r.d.TextName != "" || r.d.Result.Config.Mode == engine.ModeText
 }
 
+// typeLine is testType on one line, with shorter words when it does not fit.
+func (r *results) typeLine(width int) string {
+	const gap = "  "
+	parts := r.testType()
+	full := strings.Join(parts, gap)
+	if last := len(parts) - 1; last > 0 {
+		parts[last] = strings.Replace(parts[last], "stop on ", "stop ", 1)
+	}
+	short := strings.Join(parts, gap)
+	if r.ownText() {
+		// Only the name of the text can still be too long.
+		room := width - lipgloss.Width(short) + lipgloss.Width(parts[0])
+		parts[0] = ansi.Truncate(parts[0], max(1, room), "…")
+	} else if parts[1] = strings.TrimSpace(strings.TrimPrefix(parts[1], "english")); parts[1] == "" {
+		parts = slices.Delete(parts, 1, 2) // every test is english
+	}
+	return fitting(width, full, short, strings.Join(parts, gap))
+}
+
 // testType is up to three short lines.
 func (r *results) testType() []string {
 	cfg := r.d.Result.Config
@@ -318,9 +350,18 @@ func (r *results) testType() []string {
 	return out
 }
 
+// characters is right/wrong/extra/missed, with the mistakes in red.
 func (r *results) characters() string {
 	res := r.d.Result
-	return fmt.Sprintf("%d/%d/%d/%d", res.Correct, res.Incorrect, res.Extra, res.Missed)
+	out := r.t.Text.Render(strconv.Itoa(res.Correct))
+	for _, n := range []int{res.Incorrect, res.Extra, res.Missed} {
+		style := r.t.Text
+		if n > 0 {
+			style = r.t.Error
+		}
+		out += r.t.Text.Render("/") + style.Render(strconv.Itoa(n))
+	}
+	return out
 }
 
 // verdict is the line about the personal best, or why the test does not count.
@@ -337,29 +378,33 @@ func (r *results) verdict(width int) string {
 	default:
 		return r.t.Error.Render("invalid test")
 	}
+	isNew := func(full, short, was string) string {
+		return r.t.Good.Render(fitting(width-lipgloss.Width(was), full, short)) + r.t.Sub.Render(was)
+	}
 	now, best := finite(r.d.Result.WPM), finite(r.d.BestWPM)
 	switch {
 	case r.d.IsBest && whole(now) != whole(best) && best > 0:
-		return r.t.Accent.Render(fitting(width, "new personal best, was "+whole(best), "new best, was "+whole(best)))
+		return isNew("new personal best", "new best", ", was "+whole(best))
 	case r.d.IsBest && best > 0 && fmt.Sprintf("%.1f", now) != fmt.Sprintf("%.1f", best):
 		// Both round to the same number, so show why this one is better.
-		return r.t.Accent.Render(fitting(width,
-			fmt.Sprintf("new personal best: %.1f, was %.1f", now, best),
-			fmt.Sprintf("new best: %.1f, was %.1f", now, best)))
+		return isNew(fmt.Sprintf("new personal best: %.1f", now), fmt.Sprintf("new best: %.1f", now),
+			fmt.Sprintf(", was %.1f", best))
 	case r.d.IsBest:
-		return r.t.Accent.Render("new personal best")
+		return r.t.Good.Render("new personal best")
 	case best > 0:
 		return r.t.Sub.Render("personal best " + whole(best))
 	}
 	return ""
 }
 
-// fitting returns the full text if it fits, and the short one otherwise.
-func fitting(width int, full, short string) string {
-	if lipgloss.Width(full) <= width {
-		return full
+// fitting returns the first text that fits, or else the last one.
+func fitting(width int, texts ...string) string {
+	for _, s := range texts {
+		if lipgloss.Width(s) <= width {
+			return s
+		}
 	}
-	return short
+	return texts[len(texts)-1]
 }
 
 func whole(v float64) string { return strconv.FormatFloat(math.Round(finite(v)), 'f', 0, 64) }

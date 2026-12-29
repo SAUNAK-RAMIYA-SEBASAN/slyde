@@ -4,9 +4,9 @@
   esc
     command palette: every option and
     command
-  ctrl+backspace
-    delete a word (ctrl+w works too)
-  ctrl+c
-    quit
-
-  esc close   ↑↓ scroll   more below
+  ctrl+g
+    help
+  ctrl+s
+    settings
+  ──────────── more below ────────────
+         esc close   ↑↓ scroll

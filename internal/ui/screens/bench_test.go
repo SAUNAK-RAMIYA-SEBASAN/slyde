@@ -23,6 +23,32 @@ func BenchmarkPaletteKey(b *testing.B) {
 	benchmarkKey(b, NewPalette(options.Default(), testTheme()), "down")
 }
 
+func BenchmarkBestsScroll(b *testing.B) {
+	s := NewBests(sampleBests(500), testTheme())
+	s.SetSize(200, 50)
+	for i := 0; b.Loop(); i++ {
+		if i%400 == 399 { // start again, with nothing drawn yet
+			s.SetSize(200, 50)
+			keys(s, "home")
+		}
+		keys(s, "down")
+		s.Frame()
+	}
+}
+
+func BenchmarkBestsPage(b *testing.B) {
+	s := NewBests(sampleBests(500), testTheme())
+	s.SetSize(200, 50)
+	for i := 0; b.Loop(); i++ {
+		if i%8 == 7 {
+			s.SetSize(200, 50)
+			keys(s, "home")
+		}
+		keys(s, "pgdown")
+		s.Frame()
+	}
+}
+
 func BenchmarkSettingsMove(b *testing.B) {
 	benchmarkKey(b, NewSettings(options.Default(), testTheme()), "down")
 }

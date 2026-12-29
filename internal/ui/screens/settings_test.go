@@ -147,8 +147,8 @@ func TestSettingsMoving(t *testing.T) {
 	t.Parallel()
 	s := newTestSettings()
 	keys(s, "up")
-	if s.focusedRow().spec.ID != "numbers" {
-		t.Errorf("up from the first row went to %s", s.focusedRow().spec.ID)
+	if !s.onGroups {
+		t.Error("up from the first row should go to the group names")
 	}
 	keys(s, "down")
 	keys(s, "shift+tab")

@@ -80,6 +80,7 @@ func (s *Store) Submit(key string, b Best) (isBest bool, previous Best, err erro
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.lock()()
 	// Another copy of slyde may have saved something since we last looked.
 	readErr := s.mergeBests()
 

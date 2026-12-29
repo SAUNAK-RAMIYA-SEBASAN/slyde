@@ -57,6 +57,32 @@ func TestNoCloseRepeats(t *testing.T) {
 	}
 }
 
+func TestCapitalI(t *testing.T) {
+	for _, numbers := range []bool{false, true} {
+		plain := take(Config{Numbers: numbers}, 5, 20000)
+		if !slices.Contains(plain, "i") {
+			t.Error("without punctuation: no i")
+		}
+		for _, w := range plain {
+			if w != strings.ToLower(w) {
+				t.Fatalf("without punctuation: got %q", w)
+			}
+		}
+		insideSentence := false
+		ws := take(Config{Punctuation: true, Numbers: numbers}, 5, 20000)
+		for i, w := range ws {
+			bare := strings.Trim(w, `.?!,"();:`)
+			if bare == "i" {
+				t.Fatalf("with punctuation: got %q", w)
+			}
+			insideSentence = insideSentence || bare == "I" && i > 0 && !endsSentence(ws[i-1])
+		}
+		if !insideSentence {
+			t.Error("with punctuation: no I inside a sentence")
+		}
+	}
+}
+
 func TestTotal(t *testing.T) {
 	for _, total := range []int{1, 2, 3, 10, 5000} {
 		if got := len(take(Config{Total: total}, 3, total+5)); got != total {

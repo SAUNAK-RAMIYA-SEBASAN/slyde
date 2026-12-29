@@ -1,5 +1,5 @@
                                                                                 |
-  ▪ slyde                                                  * settings   ? help  |
+  ▪ slyde                                        ★ bests   * settings   ? help  |
                                                                                 |
                                                                                 |
    @ punctuation  # numbers  |  ◷ time  A words  |  15  30  60  120  + custom   |
@@ -24,7 +24,7 @@
                                                                                 |
 cursor 2,8
 ................................................................................|
-..mmmmmmm..................................................ssssssssss...ssssss..|
+..mmmmmmm........................................aassssssssccsssssssssssppssss..|
 ................................................................................|
 ................................................................................|
 ...sssssssssssssssssssssssssssssmmmmmmssssssssssssssssssmmsssssssssssssssssss...|

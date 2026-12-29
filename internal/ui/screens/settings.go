@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	settingsWidth = 60
+	settingsWidth = 56
 	numberLimit   = 12 // room for a wrong number, so it is explained and not silently cut
 	pageZone      = "page"
 	focusZone     = "focus"
@@ -52,22 +52,28 @@ func (r *row) Blur() tea.Cmd {
 
 // WithWidth gets the width of the whole row. The huh field only fills the value column.
 func (r *row) WithWidth(width int) huh.Field {
-	r.Field.WithWidth(max(2, width-r.s.titleWidth()-2))
+	r.Field.WithWidth(max(2, r.s.valueWidth()))
 	return r
 }
 
 func (r *row) View() string {
 	t := r.s.t
-	name := fit(r.spec.Title, r.s.titleWidth())
-	room := max(1, r.s.blockWidth()-r.s.titleWidth()-4)
-	value := ansi.Truncate(r.shown(), room, "…")
+	name := t.Main.Render(ansi.Truncate(r.spec.Title, r.s.titleWidth(), "…"))
+	value := ansi.Truncate(r.shown(), r.s.valueWidth(), "…")
 	switch {
-	case !r.focused:
-		return t.Text.Render(name) + "  " + t.Sub.Render(value)
+	case !r.focused || r.s.onGroups:
+		name = t.Text.Render(ansi.Truncate(r.spec.Title, r.s.titleWidth(), "…"))
+		value = t.Sub.Render(value)
 	case r.spec.Kind == options.KindInt:
-		return t.Main.Render(name) + "  " + r.Field.View()
+		// huh fills the whole column. Keep only the number and the cell for the cursor.
+		cells := min(lipgloss.Width(*r.value)+1, r.s.valueWidth())
+		value = t.Accent.Render("[") + ansi.Truncate(r.Field.View(), cells, "") + t.Accent.Render("]")
+	default:
+		value = t.Accent.Render("‹ ") + t.Main.Render(value) + t.Accent.Render(" ›")
 	}
-	return t.Main.Render(name) + t.Accent.Render("‹ ") + t.Main.Render(value) + t.Accent.Render(" ›")
+	// Names touch the left edge and values the right edge, so the page is always equally wide.
+	gap := max(0, r.s.blockWidth()-lipgloss.Width(name)-lipgloss.Width(value))
+	return name + strings.Repeat(" ", gap) + value
 }
 
 func (r *row) shown() string {
@@ -102,6 +108,7 @@ type settings struct {
 	styles        *huh.Styles // for the current theme, nil until needed
 	pages         []page
 	page          int
+	onGroups      bool // the row of group names is chosen, not an option
 	start         tea.Cmd
 }
 
@@ -199,6 +206,9 @@ func (s *settings) blockWidth() int { return max(0, min(settingsWidth, s.width-2
 
 func (s *settings) titleWidth() int { return min(24, max(1, s.blockWidth()/2)) }
 
+// valueWidth is the room for a value between its two arrows.
+func (s *settings) valueWidth() int { return max(1, s.blockWidth()-s.titleWidth()-4) }
+
 func (s *settings) noteRows() int {
 	if s.blockWidth() < settingsWidth {
 		return 2
@@ -241,13 +251,13 @@ func (s *settings) Update(msg tea.Msg) ([]ui.Action, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		switch msg.Button {
 		case tea.MouseWheelUp:
-			return s.focus(s.pages[s.page].current - 1)
+			return s.up()
 		case tea.MouseWheelDown:
-			return s.focus(s.pages[s.page].current + 1)
+			return s.down()
 		}
 		return nil, nil
 	case tea.PasteMsg:
-		if s.focusedRow().spec.Kind != options.KindInt {
+		if s.onGroups || s.focusedRow().spec.Kind != options.KindInt {
 			return nil, nil
 		}
 		return nil, s.send(tea.PasteMsg{Content: strings.TrimSpace(clean(msg.Content))})
@@ -261,24 +271,39 @@ func (s *settings) Update(msg tea.Msg) ([]ui.Action, tea.Cmd) {
 // would close the form after the last field.
 func (s *settings) key(msg tea.KeyPressMsg) ([]ui.Action, tea.Cmd) {
 	number := s.focusedRow().spec.Kind == options.KindInt
-	current, count := s.pages[s.page].current, len(s.pages[s.page].rows)
+	previous, next := (s.page+len(s.pages)-1)%len(s.pages), (s.page+1)%len(s.pages)
 	switch msg.String() {
 	case "ctrl+c":
 		return []ui.Action{{Kind: ui.Quit}}, nil
 	case "esc":
 		return []ui.Action{{Kind: ui.Close}}, nil
 	case "up", "ctrl+p":
-		return s.focus((current + count - 1) % count)
+		return s.up()
 	case "down", "ctrl+n":
-		return s.focus((current + 1) % count)
+		return s.down()
 	case "tab", "pgdown":
-		return s.openPage((s.page + 1) % len(s.pages))
+		return s.openPage(next)
 	case "shift+tab", "pgup":
-		return s.openPage((s.page + len(s.pages) - 1) % len(s.pages))
+		return s.openPage(previous)
+	}
+	if s.onGroups {
+		switch msg.String() {
+		case "left":
+			return s.openPage(previous)
+		case "right":
+			return s.openPage(next)
+		case "enter":
+			return s.focus(0)
+		}
+		return nil, nil
+	}
+	switch msg.String() {
 	case "enter", "space":
 		if number {
 			if msg.String() == "enter" && s.problem() == "" {
-				return s.focus((current + 1) % count)
+				saved := s.settle() // also on the last row, where there is no next one
+				_, cmd := s.down()
+				return saved, cmd
 			}
 			return nil, nil
 		}
@@ -356,7 +381,38 @@ func (s *settings) settle() []ui.Action {
 	return actions
 }
 
+// up goes one row up. Above the first row are the group names.
+func (s *settings) up() ([]ui.Action, tea.Cmd) {
+	if current := s.pages[s.page].current; current > 0 {
+		return s.focus(current - 1)
+	}
+	if s.onGroups {
+		return nil, nil
+	}
+	actions := s.settle()
+	s.onGroups = true
+	s.redraw()
+	return actions, nil
+}
+
+// down goes one row down and stops at the last one.
+func (s *settings) down() ([]ui.Action, tea.Cmd) {
+	if s.onGroups {
+		return s.focus(0)
+	}
+	return s.focus(s.pages[s.page].current + 1)
+}
+
+// focus chooses an option on the open page.
 func (s *settings) focus(i int) ([]ui.Action, tea.Cmd) {
+	if s.onGroups {
+		s.onGroups = false
+		s.redraw()
+	}
+	return s.moveTo(i)
+}
+
+func (s *settings) moveTo(i int) ([]ui.Action, tea.Cmd) {
 	p := &s.pages[s.page]
 	i = max(0, min(i, len(p.rows)-1))
 	if i == p.current {
@@ -386,6 +442,10 @@ func (s *settings) openPage(i int) ([]ui.Action, tea.Cmd) {
 	for ; s.page > i; s.page-- {
 		cmds = append(cmds, s.form.PrevGroup())
 	}
+	if s.onGroups {
+		_, cmd := s.moveTo(0) // the group names are above the first row
+		cmds = append(cmds, cmd)
+	}
 	return actions, tea.Batch(cmds...)
 }
 
@@ -395,13 +455,14 @@ func (s *settings) Frame() ui.Frame {
 	}
 	var b block
 	if s.showTitle() {
-		b.add(s.t.Sub.Render(s.t.Icons.Settings+" settings"), "")
+		b.addCentred(text(s.t.Sub.Render(s.t.Icons.Settings+" settings")), s.width)
+		b.add("")
 	}
-	b.addBlock(s.pageNames(), 0)
+	b.addCentred(s.pageNames(), s.width)
 	if s.roomy() {
 		b.add("")
 	}
-	b.addBlock(s.list(), 0)
+	b.addCentred(s.list(), s.width)
 	if s.roomy() {
 		b.add("")
 	}
@@ -410,44 +471,69 @@ func (s *settings) Frame() ui.Frame {
 		note, style = p, s.t.Error
 	}
 	for _, line := range wrapped(note, s.blockWidth(), s.noteRows()) {
-		b.add(style.Render(line))
+		b.addCentred(text(style.Render(line)), s.width)
 	}
 	if s.roomy() {
-		pairs := []string{"↑↓", "move", "←→", "change", "tab", "page", "esc", "close"}
-		if s.blockWidth() < 45 {
-			pairs = pairs[2:] // the way out matters more than the obvious arrows
-		}
-		b.add("", hints(s.t, s.blockWidth(), pairs...))
+		b.add("")
+		b.addCentred(text(lastHints(s.t, s.blockWidth(), s.keysHere()...)), s.width)
 	}
-	return b.frame((s.width-s.blockWidth())/2, (s.height-len(b.lines))/2, s.width, s.height)
+	return b.frame(0, (s.height-len(b.lines))/2, s.width, s.height)
 }
 
-// pageNames shows all pages, or only the current one when they do not fit.
+// keysHere lists what the keys do where the user is now.
+func (s *settings) keysHere() []string {
+	switch {
+	case s.onGroups:
+		return []string{"←→", "change group", "↓", "options", "esc", "close"}
+	case s.focusedRow().spec.Kind == options.KindInt:
+		return []string{"↑↓", "move", "enter", "save", "tab", "group", "esc", "close"}
+	}
+	return []string{"↑↓", "move", "←→", "change", "tab", "group", "esc", "close"}
+}
+
+// pageNames shows all pages, or only the current one when they do not fit. Arrows stand around
+// the name when this row is chosen, just as they do around a chosen value.
 func (s *settings) pageNames() block {
 	var b block
-	line, x := "", 0
+	left, right := "  ", "  "
+	if s.onGroups {
+		left, right = s.t.Accent.Render("‹ "), s.t.Accent.Render(" ›")
+	}
+	line, x := "", 2
 	for i, p := range s.pages {
+		// Three cells between names. The arrows use two of them, so the names never move.
+		switch {
+		case i == s.page && i > 0:
+			line += " " + left + s.t.Main.Render(p.name)
+		case i == s.page:
+			line += left + s.t.Main.Render(p.name)
+		case i == 0:
+			line += "  " + s.t.Sub.Render(p.name)
+		case i == s.page+1:
+			line += right + " " + s.t.Sub.Render(p.name)
+		default:
+			line += "   " + s.t.Sub.Render(p.name)
+		}
 		if i > 0 {
-			line += "   "
 			x += 3
 		}
-		style := s.t.Sub
-		if i == s.page {
-			style = s.t.Main
-		}
-		line += style.Render(p.name)
 		w := lipgloss.Width(p.name)
 		b.zones = append(b.zones, ui.Zone{X: x, W: w, H: 1, Action: ui.Action{ID: pageZone, Value: strconv.Itoa(i)}})
 		x += w
 	}
-	if x <= s.blockWidth() {
+	if s.page == len(s.pages)-1 {
+		line += right
+	} else {
+		line += "  "
+	}
+	if x+2 <= s.blockWidth() {
 		b.add(line)
 		return b
 	}
 	n := len(s.pages)
 	count := fmt.Sprintf(" %d/%d", s.page+1, n)
 	name := s.pages[s.page].name
-	b.add(s.t.Accent.Render("‹ ") + s.t.Main.Render(name) + s.t.Sub.Render(count) + s.t.Accent.Render(" ›"))
+	b.add(left + s.t.Main.Render(name) + s.t.Sub.Render(count) + right)
 	end := 2 + lipgloss.Width(name+count)
 	b.zones = []ui.Zone{
 		{X: 0, W: 2, H: 1, Action: ui.Action{ID: pageZone, Value: strconv.Itoa((s.page + n - 1) % n)}},
@@ -493,6 +579,9 @@ func (r *row) next() string {
 
 // note explains the focused option.
 func (s *settings) note() string {
+	if s.onGroups {
+		return "choose a group of options"
+	}
 	r := s.focusedRow()
 	if r.spec.Kind == options.KindInt {
 		if *r.value != s.o.Get(r.spec.ID) {
@@ -500,7 +589,7 @@ func (s *settings) note() string {
 		}
 		return fmt.Sprintf("%s (%d to %d)", r.spec.Help, r.spec.Min, r.spec.Max)
 	}
-	if lipgloss.Width(r.shown()) > s.blockWidth()-s.titleWidth()-4 {
+	if lipgloss.Width(r.shown()) > s.valueWidth() {
 		return r.shown() // it was cut short in the list
 	}
 	return r.spec.Help

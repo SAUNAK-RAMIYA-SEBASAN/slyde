@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -33,6 +34,15 @@ const (
 	// A press this soon after the last one of a key that is still down is a repeat.
 	// Windows waits at most one second before it repeats a held key.
 	repeatWithin = 1100 * time.Millisecond
+	// Terminals that report no releases still give a held key away by its rhythm: a pause
+	// of at least 225 ms, then a repeat every 30 to 90 ms.
+	holdPause    = 200 * time.Millisecond
+	tooFastToTap = 100 * time.Millisecond
+	// Faster than any keyboard repeats: these waited somewhere and arrived together, so
+	// their timing says nothing.
+	burst = 10 * time.Millisecond
+
+	redrawAfter = 300 * time.Millisecond
 
 	// The palette box is this tall when nothing is filtered out. Its top edge is worked
 	// out from this, so it stays still while the list below it gets shorter.
@@ -51,6 +61,7 @@ type (
 	tickMsg   struct{ test int }
 	fadeMsg   struct{}
 	noticeMsg struct{ id int }
+	redrawMsg struct{ id int }
 	savedMsg  struct {
 		what string
 		err  error
@@ -69,6 +80,15 @@ type (
 	}
 )
 
+// page is an open screen and the name that opens it.
+type page struct {
+	id string
+	screens.Screen
+}
+
+// shortcuts open a page from anywhere.
+var shortcuts = map[string]string{"ctrl+g": "help", "ctrl+s": "settings", "ctrl+t": "bests"}
+
 // model is the whole app. There is one, and Bubble Tea is the only one to touch it.
 type model struct {
 	opts  options.Options
@@ -81,6 +101,8 @@ type model struct {
 	quit  func()           // asks Bubble Tea to stop, from places that cannot return a command
 
 	width, height int
+	drawn         atomic.Uint64 // the same size, for watchSize to read
+	sizeID        int           // counts size changes
 
 	text *source.Text // the user's own text, or nil
 	seed uint64
@@ -92,14 +114,17 @@ type model struct {
 	resultSeed uint64         // the words it had, for "repeat"
 
 	typing  *typing.Model
-	pages   []screens.Screen // open pages, the last one on top; none means the typing screen
-	palette screens.Screen   // nil when closed
+	pages   []page         // open pages, the last one on top; none means the typing screen
+	palette screens.Screen // nil when closed
 
 	ticking bool
 	fading  bool
 
-	held       map[rune]time.Time // letters that are down, and when they last arrived
-	sawRelease bool               // this terminal reports key releases
+	held      map[rune]time.Time // letters that are down, and when they last arrived
+	released  map[rune]bool      // letters whose release this terminal has reported before
+	lastKey   rune               // the last letter pressed, or 0 after any other key
+	lastPress time.Time
+	paused    bool // the last letter came again after a pause, as a held key does
 
 	notices  []string // short messages for the last row; the first one is showing
 	noticeID int
@@ -110,7 +135,7 @@ type model struct {
 func newModel(o options.Options, st *store.Store, lg *errlog.Log, snd sounds, sv *saver, text *source.Text) *model {
 	m := &model{
 		opts:  o,
-		theme: theme.New(o.Icons, true),
+		theme: theme.New(o.Icons, o.Colour, true),
 		store: st,
 		log:   lg,
 		snd:   snd,
@@ -119,6 +144,8 @@ func newModel(o options.Options, st *store.Store, lg *errlog.Log, snd sounds, sv
 		quit:  func() {},
 		text:  text,
 		held:  map[rune]time.Time{},
+
+		released: map[rune]bool{},
 	}
 	m.typing = typing.New(o, m.theme)
 	m.newTest(rand.Uint64())
@@ -165,14 +192,24 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.resize(msg.Width, msg.Height)
+		m.sizeID++
+		id := m.sizeID
+		return tea.Tick(redrawAfter, func(time.Time) tea.Msg { return redrawMsg{id} })
+	case redrawMsg:
+		// Terminals move the old picture around while they resize. Once it has settled,
+		// draw everything again.
+		if msg.id == m.sizeID {
+			return tea.ClearScreen
+		}
 		return nil
 	case tea.ColorProfileMsg:
-		m.setTheme(theme.New(m.opts.Icons, msg.Profile >= colorprofile.ANSI))
+		m.setTheme(theme.New(m.opts.Icons, m.opts.Colour, msg.Profile >= colorprofile.ANSI))
 		return nil
 	case tea.FocusMsg:
 		m.typing.SetFocused(true)
 	case tea.BlurMsg:
 		clear(m.held)
+		m.lastKey = 0
 		m.typing.SetFocused(false)
 	case tickMsg:
 		return m.tick(msg)
@@ -196,7 +233,6 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 		m.crash(msg.value, msg.stack)
 		return tea.Quit
 	case tea.KeyReleaseMsg:
-		m.sawRelease = true
 		m.letGo(msg)
 		m.typing.Release(msg.Key())
 		return nil
@@ -215,6 +251,13 @@ func (m *model) press(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	}
 	repeat := m.isRepeat(msg)
+	if id, ok := shortcuts[msg.String()]; ok {
+		if m.tooSmall() {
+			return nil
+		}
+		m.palette = nil
+		return m.open(id, "")
+	}
 	if m.top() != nil {
 		return m.pass(msg)
 	}
@@ -233,22 +276,31 @@ func (m *model) press(msg tea.KeyPressMsg) tea.Cmd {
 // isRepeat says whether a letter key is being held down, and remembers the press.
 // Only letters count, because held backspace should keep deleting.
 func (m *model) isRepeat(msg tea.KeyPressMsg) bool {
-	if msg.Text == "" {
-		return false
-	}
-	if msg.Code == tea.KeyExtended { // an input method; different texts share this code
-		return msg.IsRepeat
+	if msg.Text == "" || msg.Code == tea.KeyExtended { // an input method uses one code for everything
+		m.lastKey = 0
+		return msg.Text != "" && msg.IsRepeat
 	}
 	now := m.now()
+	gap := now.Sub(m.lastPress)
+	if msg.Code != m.lastKey {
+		m.paused = false
+	} else if gap >= holdPause {
+		m.paused = true
+	}
+	tooFast := m.paused && gap >= burst && gap < tooFastToTap
+	m.lastKey, m.lastPress = msg.Code, now
+
 	last, down := m.held[msg.Code]
 	m.held[msg.Code] = now
-	return msg.IsRepeat || m.sawRelease && down && now.Sub(last) < repeatWithin
+	return msg.IsRepeat || tooFast || m.released[msg.Code] && down && now.Sub(last) < repeatWithin
 }
 
 // letGo forgets a key that was released. Some terminals call a shifted symbol " when it is
 // pressed and ' when it is released. A release that fits nothing is such a key, so then
 // everything is forgotten: better one extra letter than a lost one.
 func (m *model) letGo(msg tea.KeyReleaseMsg) {
+	m.released[msg.Code] = true
+	m.released[msg.ShiftedCode] = true
 	_, plain := m.held[msg.Code]
 	_, shifted := m.held[msg.ShiftedCode]
 	if !plain && !shifted {
@@ -414,7 +466,7 @@ func (m *model) finish() tea.Cmd {
 	m.pages = nil
 	m.resultTest, m.resultSeed = m.test, m.seed
 	m.resultPage = screens.NewResults(data, m.theme)
-	return tea.Batch(save, m.push(m.resultPage))
+	return tea.Batch(save, m.push("results", m.resultPage))
 }
 
 // save runs fn in the background, after everything asked for before it.
@@ -437,6 +489,9 @@ func (m *model) saveBest(key string, best store.Best) tea.Cmd {
 
 // checkBest corrects the results page when the saved file knew a better best.
 func (m *model) checkBest(msg bestMsg) tea.Cmd {
+	if n := len(m.pages); n > 0 && m.pages[n-1].id == "bests" {
+		m.pages[n-1].Update(m.bestRows()) // it was opened before the save was done
+	}
 	if msg.err != nil {
 		return m.showNotice("could not save your best")
 	}
@@ -459,12 +514,12 @@ func (m *model) page() screens.Screen {
 	if len(m.pages) == 0 {
 		return nil
 	}
-	return m.pages[len(m.pages)-1]
+	return m.pages[len(m.pages)-1].Screen
 }
 
-func (m *model) push(s screens.Screen) tea.Cmd {
+func (m *model) push(id string, s screens.Screen) tea.Cmd {
 	s.SetSize(m.width, m.height)
-	m.pages = append(m.pages, s)
+	m.pages = append(m.pages, page{id, s})
 	return s.Init()
 }
 
@@ -531,29 +586,56 @@ func (m *model) open(id, option string) tea.Cmd {
 	if m.eng.State() == engine.Running {
 		m.newTest(rand.Uint64())
 	}
-	switch id {
-	case "palette":
-		if option != "" {
-			m.palette = screens.NewPaletteAt(m.opts, option, m.theme)
-		} else {
-			m.palette = screens.NewPalette(m.opts, m.theme)
-		}
-		m.palette.SetSize(m.width, m.height)
-		return m.palette.Init()
-	case "settings":
-		return m.push(screens.NewSettings(m.opts, m.theme))
-	case "help":
-		return m.push(screens.NewHelp(m.opts, m.theme))
+	if id != "palette" {
+		return m.openPage(id)
 	}
-	return nil
+	if option != "" {
+		m.palette = screens.NewPaletteAt(m.opts, option, m.theme)
+	} else {
+		m.palette = screens.NewPalette(m.opts, m.theme)
+	}
+	m.palette.SetSize(m.width, m.height)
+	return m.palette.Init()
+}
+
+// openPage shows settings, help or the bests. They take each other's place, so esc always
+// goes back to the test or its results.
+func (m *model) openPage(id string) tea.Cmd {
+	if len(m.pages) > 0 && m.pages[len(m.pages)-1].id == id {
+		return nil
+	}
+	var s screens.Screen
+	switch id {
+	case "settings":
+		s = screens.NewSettings(m.opts, m.theme)
+	case "help":
+		s = screens.NewHelp(m.opts, m.theme)
+	case "bests":
+		s = screens.NewBests(m.bestRows(), m.theme)
+	default:
+		return nil
+	}
+	m.pages = slices.DeleteFunc(m.pages, func(p page) bool { return p.id != "results" })
+	return m.push(id, s)
+}
+
+func (m *model) bestRows() []screens.BestRow {
+	var rows []screens.BestRow
+	for _, e := range m.store.Bests() {
+		rows = append(rows, screens.BestRow{
+			Mode: e.Mode, Limit: e.Limit, Punctuation: e.Punctuation, Numbers: e.Numbers,
+			WPM: e.WPM, Raw: e.Raw, Accuracy: e.Accuracy, Consistency: e.Consistency, At: e.At,
+		})
+	}
+	return rows
 }
 
 // setOptions puts new settings to use at once and saves them.
 func (m *model) setOptions(o options.Options) tea.Cmd {
 	old := m.opts
 	m.opts = o
-	if o.Icons != old.Icons {
-		m.setTheme(theme.New(o.Icons, m.theme.Colour))
+	if o.Icons != old.Icons || o.Colour != old.Colour {
+		m.setTheme(theme.New(o.Icons, o.Colour, m.theme.Colour))
 	}
 	m.typing.SetOptions(o)
 	m.snd.Set(o.SoundClick, o.SoundError, o.Volume)
@@ -591,6 +673,7 @@ func (m *model) setTheme(t theme.Theme) {
 
 func (m *model) resize(w, h int) {
 	m.width, m.height = max(w, 0), max(h, 0)
+	m.drawn.Store(packSize(m.width, m.height))
 	m.typing.SetSize(m.width, m.height)
 	for _, p := range m.pages {
 		p.SetSize(m.width, m.height)

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/options"
@@ -26,6 +25,7 @@ type help struct {
 	t                     theme.Theme
 	width, height, scroll int
 	settingsPath, logPath string
+	drawn                 []string // all the text, nil until needed
 }
 
 // NewHelp explains keys, commands and files.
@@ -49,15 +49,21 @@ func filePath(systemDir func() (string, error), name string) string {
 	return filepath.Join(dir, "slyde", name)
 }
 
-func (h *help) Init() tea.Cmd             { return nil }
-func (h *help) SetTheme(t theme.Theme)    { h.t = t }
-func (h *help) SetSize(width, height int) { h.width, h.height = width, height; h.scrollBy(0) }
+func (h *help) Init() tea.Cmd          { return nil }
+func (h *help) SetTheme(t theme.Theme) { h.t, h.drawn = t, nil }
+func (h *help) SetSize(width, height int) {
+	h.width, h.height, h.drawn = width, height, nil
+	h.Update(nil) // the last line may have moved
+}
 
 func (h *help) sections() []helpSection {
 	return []helpSection{
 		{"keys", [][2]string{
 			{h.o.RestartKey, "new test"},
 			{"esc", "command palette: every option and command"},
+			{"ctrl+g", "help"},
+			{"ctrl+s", "settings"},
+			{"ctrl+t", "personal bests"},
 			{"ctrl+backspace", "delete a word (ctrl+w works too)"},
 			{"ctrl+c", "quit"},
 			{"shift + mouse", "select text, in most terminals"},
@@ -89,6 +95,9 @@ func (h *help) sections() []helpSection {
 
 // lines lays the text out in two columns, or one under the other when the window is narrow.
 func (h *help) lines() []string {
+	if h.drawn != nil {
+		return h.drawn
+	}
 	width := h.textWidth()
 	left := 23
 	if width < 60 {
@@ -117,6 +126,7 @@ func (h *help) lines() []string {
 			}
 		}
 	}
+	h.drawn = out
 	return out
 }
 
@@ -125,41 +135,19 @@ func (h *help) textWidth() int { return max(1, min(helpWidth, h.width-4)) }
 // room is how many lines of text fit above the hint.
 func (h *help) room() int { return max(1, h.height-2) }
 
-func (h *help) scrollBy(n int) {
-	h.scroll = max(0, min(h.scroll+n, len(h.lines())-h.room()))
-}
-
 func (h *help) Update(msg tea.Msg) ([]ui.Action, tea.Cmd) {
 	switch msg := msg.(type) {
 	case ui.Action:
 		return []ui.Action{msg}, nil
-	case tea.MouseWheelMsg:
-		switch msg.Button {
-		case tea.MouseWheelUp:
-			h.scrollBy(-3)
-		case tea.MouseWheelDown:
-			h.scrollBy(3)
-		}
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
 			return []ui.Action{{Kind: ui.Quit}}, nil
 		case "esc", "enter", "q":
 			return []ui.Action{{Kind: ui.Close}}, nil
-		case "up", "k", "ctrl+p":
-			h.scrollBy(-1)
-		case "down", "j", "ctrl+n":
-			h.scrollBy(1)
-		case "pgup":
-			h.scrollBy(-h.room())
-		case "pgdown", "space":
-			h.scrollBy(h.room())
-		case "home":
-			h.scrollBy(-h.scroll)
-		case "end":
-			h.scrollBy(len(h.lines()))
 		}
 	}
+	h.scroll = scrolled(msg, h.scroll, h.room(), len(h.lines()))
 	return nil, nil
 }
 
@@ -168,18 +156,18 @@ func (h *help) Frame() ui.Frame {
 		return ui.Frame{}
 	}
 	all := h.lines()
+	last := min(len(all), h.scroll+h.room())
 	var b block
-	b.add(all[h.scroll:min(len(all), h.scroll+h.room())]...)
-	b.add("")
-	b.zones = []ui.Zone{{Y: len(b.lines), W: lipgloss.Width("esc close"), H: 1, Action: ui.Action{Kind: ui.Close}}}
+	// The width of all the text, also what is out of sight, so scrolling moves nothing sideways.
+	x := (h.width - text(all...).width()) / 2
+	b.addBlock(text(all[h.scroll:last]...), x)
 	pairs := []string{"esc", "close"}
 	if len(all) > h.room() {
+		b.addCentred(text(rule(h.t, text(all...).width(), last < len(all))), h.width)
 		pairs = append(pairs, "↑↓", "scroll")
+	} else {
+		b.add("")
 	}
-	hint := hints(h.t, h.textWidth(), pairs...)
-	if h.scroll+h.room() < len(all) {
-		hint += h.t.Sub.Render("   more below")
-	}
-	b.add(hint)
-	return b.frame((h.width-h.textWidth())/2, (h.height-len(b.lines))/2, h.width, h.height)
+	b.addCentred(closeHint(h.t, h.textWidth(), pairs...), h.width)
+	return b.frame(0, (h.height-len(b.lines))/2, h.width, h.height)
 }

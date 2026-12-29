@@ -6,8 +6,8 @@ import (
 	"github.com/SAUNAK-RAMIYA-SEBASAN/slyde/internal/engine"
 )
 
-// edge is how many cells dim at each end of the single moving line.
-const edge = 6
+// lookAhead is how many letters stay visible after the caret in a very long word.
+const lookAhead = 6
 
 // glyph is one letter of a word, ready to draw.
 type glyph struct {
@@ -32,6 +32,8 @@ type flow struct {
 	hideExtra bool
 	starts    []pos
 	total     int // lines in the whole test when the layout was made; 0 if not needed
+	left      int // the column where every line starts, once placed
+	placed    bool
 }
 
 // extrasHidden is also true in blind mode, because an extra letter gives the mistake away.
@@ -259,46 +261,81 @@ func (m *Model) visibleLines(s *scene, rows int) (starts []pos, row int) {
 	return lines, current - top
 }
 
+// placeLines centres the lines by the longest one. Once typing starts they stay there, so
+// nothing moves sideways while typing, unless a longer line would not fit in the window.
+func (m *Model) placeLines(s *scene) {
+	longest := 0
+	for i := 0; i+1 < len(s.lines); i++ {
+		longest = max(longest, m.lineWidth(s, s.lines[i], s.lines[i+1]))
+	}
+	f := &m.flow
+	if !f.placed || !s.started {
+		f.left, f.placed = (s.w-longest)/2, true
+	}
+	// The last column is for the caret. Making room for the widest possible line means
+	// this happens once in a test at most.
+	if f.left+longest > s.w-1 {
+		f.left = s.w - 1 - s.textW
+	}
+	s.wordsX = f.left
+}
+
+// lineWidth measures the line from one start to the next, without the space at its end.
+func (m *Model) lineWidth(s *scene, from, to pos) int {
+	n := m.distance(s, from, to)
+	if to.off == 0 {
+		n--
+	}
+	return n
+}
+
+// distance is the number of cells between two places on the same line.
+func (m *Model) distance(s *scene, from, to pos) int {
+	n := 0
+	for i := from.w; i <= to.w && i < s.count; i++ {
+		n += cellsOf(m.part(s, i, from, to))
+		if i < to.w {
+			n++
+		}
+	}
+	return n
+}
+
+// part returns the letters of word i that are between two places.
+func (m *Model) part(s *scene, i int, from, to pos) []glyph {
+	gs := m.glyphs(s, i)
+	if i == to.w {
+		gs = gs[:min(to.off, len(gs))]
+	}
+	if i == from.w {
+		gs = gs[min(from.off, len(gs)):]
+	}
+	return gs
+}
+
 // drawWrapped draws the lines of words and returns the caret's cell.
-func (m *Model) drawWrapped(s *scene, y, rows int) (cx, cy int) {
-	lines, row := m.visibleLines(s, rows)
-	for i := 0; i+1 < len(lines); i++ {
-		m.drawLine(s, lines[i], lines[i+1], y+i*s.rowsPer)
+func (m *Model) drawWrapped(s *scene, y int) (cx, cy int) {
+	for i := 0; i+1 < len(s.lines); i++ {
+		m.drawLine(s, s.lines[i], s.lines[i+1], y+i*s.rowsPer)
 	}
-	cx = s.left
-	for i := lines[row].w; i <= s.caret.w; i++ {
-		gs := m.glyphs(s, i)
-		from, to := 0, len(gs)
-		if i == lines[row].w {
-			from = min(lines[row].off, len(gs))
-		}
-		if i == s.caret.w {
-			to = max(min(s.caret.off, len(gs)), from)
-		}
-		cx += cellsOf(gs[from:to])
-		if i < s.caret.w {
-			cx++
-		}
-	}
-	return cx, y + row*s.rowsPer
+	return s.wordsX + m.distance(s, s.lines[s.row], s.caret), y + s.row*s.rowsPer
 }
 
 func (m *Model) drawLine(s *scene, from, to pos, y int) {
-	x := s.left
+	x := s.wordsX
 	for i := from.w; i < s.count && (i < to.w || i == to.w && to.off > 0); i++ {
-		gs := m.glyphs(s, i)
-		if i == to.w {
-			gs = gs[:min(to.off, len(gs))]
-		}
-		if i == from.w {
-			gs = gs[min(from.off, len(gs)):]
-		}
-		for _, g := range gs {
-			m.drawGlyph(s, x, y, g)
-			x += g.w
-		}
-		x++
+		x = m.drawWord(s, x, y, m.part(s, i, from, to), stNone) + 1
 	}
+}
+
+// drawWord adds effect to the style of every letter. It returns the column after the word.
+func (m *Model) drawWord(s *scene, x, y int, gs []glyph, effect style) int {
+	for _, g := range gs {
+		g.st |= effect
+		m.drawGlyph(s, x, y, g)
+		x += g.w
+	}
+	return x
 }
 
 func (m *Model) drawGlyph(s *scene, x, y int, g glyph) {
@@ -316,37 +353,43 @@ func (m *Model) drawTape(s *scene, y int) (cx, cy int) {
 	if s.count == 0 {
 		return s.middle, y
 	}
-	before := cellsOf(m.glyphs(s, s.caret.w)[:s.caret.off])
+	word := m.glyphs(s, s.cur)
+	before := cellsOf(word[:s.caret.off])
 	start := s.middle // where the current word begins
 	if m.o.LineMode == "tape_letter" {
 		start -= before
-	} else if last := s.left + s.textW - 1 - edge; start+before > last {
-		start = last - before // a very long word must not carry the caret off the line
+	} else {
+		// A very long word must not carry the caret out of the window.
+		start = min(start, s.w-1-lookAhead-before)
 	}
-	x := start
-	for i := s.caret.w; i < s.count && x < s.left+s.textW; i++ {
-		x = m.drawTapeWord(s, x, y, m.glyphs(s, i)) + 1
-	}
-	x = start
-	for i := s.caret.w - 1; i >= 0 && x > s.left; i-- {
-		gs := m.glyphs(s, i)
-		x -= cellsOf(gs) + 1
-		m.drawTapeWord(s, x, y, gs)
-	}
+	// The canvas cuts this word at the window's edge if it is too long.
+	end := m.drawWord(s, start, y, word, stNone)
+	m.drawTapeSide(s, y, end+1, 1)
+	m.drawTapeSide(s, y, start-1, -1)
 	return start + before, y
 }
 
-// drawTapeWord skips letters outside the line and dims the ones near its ends.
-func (m *Model) drawTapeWord(s *scene, x, y int, gs []glyph) int {
-	right := s.left + s.textW
-	for _, g := range gs {
-		if x >= s.left && x+g.w <= right {
-			if x < s.left+edge || x+g.w > right-edge {
-				g.st |= stDim
-			}
-			m.drawGlyph(s, x, y, g)
+// drawTapeSide draws the words after the current one (step 1) or before it (step -1), as
+// many as fit whole. x is the nearest free cell. The outermost word is dim.
+func (m *Model) drawTapeSide(s *scene, y, x, step int) {
+	last, lastX := -1, 0
+	for i := s.cur + step; i >= 0 && i < s.count; i += step {
+		gs := m.glyphs(s, i)
+		width := cellsOf(gs)
+		if step < 0 {
+			x -= width
 		}
-		x += g.w
+		if x < s.left || x+width > s.left+s.textW {
+			break
+		}
+		m.drawWord(s, x, y, gs, stNone)
+		last, lastX = i, x
+		if step > 0 {
+			x += width
+		}
+		x += step // the space
 	}
-	return x
+	if last >= 0 {
+		m.drawWord(s, lastX, y, m.glyphs(s, last), stDim) // again, now that it is known
+	}
 }

@@ -54,6 +54,9 @@ func (g *Generator) Next() (string, bool) {
 	}
 	if g.cfg.Punctuation {
 		w = g.punctuate(w)
+	} else {
+		// The list has "I", but capitals belong to punctuation.
+		w = strings.ToLower(w)
 	}
 	return w, true
 }

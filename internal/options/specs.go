@@ -63,6 +63,7 @@ var specs = []Spec{
 	toggle("live_acc", "display", "live accuracy", "show your accuracy while typing"),
 	{ID: "typo_display", Group: "display", Title: "show typos", Help: "show the wrong letter you typed", Choices: choices("off", "off", "below", "below the word", "replace", "in place")},
 	toggle("hide_extra", "display", "hide extra letters", "do not show letters typed past the end of a word"),
+	{ID: "colour", Group: "display", Title: "main colour", Help: "your terminal decides the exact shade", Choices: choices("cyan", "cyan", "blue", "blue", "magenta", "magenta", "green", "green", "yellow", "yellow")},
 	toggle("colourful", "display", "colourful mode", "use the main colour for correct letters"),
 	toggle("flip_colours", "display", "flip colours", "bright words ahead, dim words behind"),
 	toggle("focus_warning", "display", "focus warning", "dim the words when slyde loses focus"),

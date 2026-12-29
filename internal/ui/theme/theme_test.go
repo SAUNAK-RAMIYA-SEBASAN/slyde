@@ -11,7 +11,7 @@ import (
 
 func TestIconsAreOneCell(t *testing.T) {
 	for _, set := range []string{"unicode", "nerd"} {
-		v := reflect.ValueOf(New(set, true).Icons)
+		v := reflect.ValueOf(New(set, "cyan", true).Icons)
 		for i := range v.NumField() {
 			if w := lipgloss.Width(v.Field(i).String()); w != 1 {
 				t.Errorf("%s %s is %d cells wide", set, v.Type().Field(i).Name, w)
@@ -30,5 +30,26 @@ func TestHit(t *testing.T) {
 		if a, ok := ui.Hit(z, c.x, c.y); a.ID != c.id || ok != c.ok {
 			t.Errorf("Hit(%d,%d) = %v %v", c.x, c.y, a, ok)
 		}
+	}
+}
+
+// Whatever the main colour is, styles that mean different things must look different.
+func TestColoursStayApart(t *testing.T) {
+	seen := map[string]bool{}
+	for _, main := range []string{"cyan", "blue", "magenta", "green", "yellow"} {
+		th := New("unicode", main, true)
+		colours := map[any]string{}
+		for name, s := range map[string]lipgloss.Style{
+			"main": th.Main, "accent": th.Accent, "good": th.Good, "cool": th.Cool, "special": th.Special, "error": th.Error, "sub": th.Sub,
+		} {
+			if other, taken := colours[s.GetForeground()]; taken {
+				t.Errorf("main colour %s: %s and %s look the same", main, name, other)
+			}
+			colours[s.GetForeground()] = name
+		}
+		seen[th.Main.Render("x")] = true
+	}
+	if len(seen) != 5 {
+		t.Errorf("5 main colours give %d looks", len(seen))
 	}
 }

@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                     personal bests
+
+                  test                            wpm    raw    accuracy    consistency    date
+                  time 15                         104    110         97%            82%    2026-12-01
+                  time 15 numbers                 103    110         97%            82%    2026-12-02
+                  time 15 punctuation             102    110         97%            82%    2026-12-03
+                  time 15 punctuation numbers     101    110         97%            82%    2026-12-04
+
+                  words 20                        100    110         97%            82%    2026-12-05
+                  words 20 numbers                 99    110         97%            82%    2026-12-06
+                  words 20 punctuation             98    110         97%            82%    2026-12-07
+                  words 20 punctuation numbers     97    110         97%            82%    2026-12-08
+
+                                                        esc back
+
+
+
+
+
+
+
+
+
+
+
+
+

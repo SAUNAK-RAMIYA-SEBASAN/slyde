@@ -1,5 +1,5 @@
 // Package screens draws everything that is not the typing screen:
-// results, command palette, settings and help.
+// results, personal bests, command palette, settings and help.
 package screens
 
 import (
@@ -48,6 +48,13 @@ func (b *block) addBlock(o block, x int) {
 		b.zones = append(b.zones, z)
 	}
 }
+
+// addCentred puts another block underneath, in the middle of a window this wide. When every part
+// of a page is added like this, the page as a whole is centred too.
+func (b *block) addCentred(o block, width int) { b.addBlock(o, (width-o.width())/2) }
+
+// text is a block without clickable areas.
+func text(lines ...string) block { return block{lines: lines} }
 
 func (b block) width() int {
 	w := 0
@@ -102,6 +109,47 @@ func centred(s string, width int) string {
 	return strings.Repeat(" ", max(0, (width-lipgloss.Width(s))/2)) + s
 }
 
+// rule is the line under text that can scroll. It is always as wide as the whole text, so the page
+// stays where it is while scrolling.
+func rule(t theme.Theme, width int, more bool) string {
+	line := strings.Repeat("─", width)
+	if label := " more below "; more && width >= len(label) {
+		side := (width - len(label)) / 2
+		line = strings.Repeat("─", side) + label + strings.Repeat("─", width-len(label)-side)
+	}
+	return t.Sub.Render(line)
+}
+
+// scrolled returns the new first line after a key or the mouse wheel, for text of total lines
+// of which room are visible.
+func scrolled(msg tea.Msg, first, room, total int) int {
+	switch msg := msg.(type) {
+	case tea.MouseWheelMsg:
+		switch msg.Button {
+		case tea.MouseWheelUp:
+			first -= 3
+		case tea.MouseWheelDown:
+			first += 3
+		}
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "up", "k", "ctrl+p":
+			first--
+		case "down", "j", "ctrl+n":
+			first++
+		case "pgup":
+			first -= room
+		case "pgdown", "space":
+			first += room
+		case "home":
+			first = 0
+		case "end":
+			first = total
+		}
+	}
+	return max(0, min(first, total-room))
+}
+
 // wrapped splits text into at most n lines and pads the result to exactly n.
 func wrapped(s string, width, n int) []string {
 	lines := strings.Split(ansi.Wrap(s, max(1, width), ""), "\n")
@@ -125,6 +173,21 @@ func clean(s string) string {
 		}
 		return r
 	}, ansi.Strip(s))
+}
+
+// closeHint is a row of hints that starts with the key to leave, which can also be clicked.
+func closeHint(t theme.Theme, width int, pairs ...string) block {
+	b := text(hints(t, width, pairs...))
+	b.zones = []ui.Zone{{W: lipgloss.Width(pairs[0] + " " + pairs[1]), H: 1, Action: ui.Action{Kind: ui.Close}}}
+	return b
+}
+
+// lastHints is hints, but drops the first pairs when there is no room, because the way out comes last.
+func lastHints(t theme.Theme, width int, pairs ...string) string {
+	for len(pairs) > 2 && lipgloss.Width(hints(t, 1000, pairs...)) > width {
+		pairs = pairs[2:]
+	}
+	return hints(t, width, pairs...)
 }
 
 // hints joins pairs of key and meaning, such as "esc", "close".

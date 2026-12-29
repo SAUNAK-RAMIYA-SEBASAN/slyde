@@ -4,13 +4,13 @@
 │ restart test                                             │
 │ single line look                                         │
 │ default look                                             │
-│ settings                                                 │
-│ help                                                     │
+│ personal bests                                    ctrl+t │
+│ settings                                          ctrl+s │
+│ help                                              ctrl+g │
 │ quit slyde                                               │
 │ mode                                                time │
 │ time limit                                            30 │
 │ word count                                            50 │
-│ punctuation                                          off │
 │                                                          │
 │ start again with new words                               │
 ╰──────────────────────────────────────────────────────────╯

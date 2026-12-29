@@ -49,9 +49,12 @@ type scene struct {
 	cur     int
 	caret   pos
 
-	textW, left int // the area for words
-	middle      int // where the single moving line keeps the caret
-	rowsPer     int // screen rows per line of words
+	textW, left int   // the widest the words can be, centred
+	middle      int   // where the single moving line keeps the caret
+	lines       []pos // the wrapped lines on screen, and the end of the last one
+	row         int   // which of them is being typed
+	wordsX      int   // where they start
+	rowsPer     int   // screen rows per line of words
 	dimmed      bool
 	zones       []ui.Zone
 }
@@ -64,11 +67,21 @@ func New(o options.Options, t theme.Theme) *Model {
 }
 
 // SetOptions changes how the screen looks from the next frame on.
-func (m *Model) SetOptions(o options.Options) { m.o, _ = o.Normalized() }
+func (m *Model) SetOptions(o options.Options) {
+	m.o, _ = o.Normalized()
+	m.flow.placed = false
+}
 
 func (m *Model) SetTheme(t theme.Theme) { m.t, m.pens = t, newPens(t) }
 
-func (m *Model) SetSize(width, height int) { m.width, m.height = max(width, 0), max(height, 0) }
+// SetSize keeps the words in their column when only the height changes.
+func (m *Model) SetSize(width, height int) {
+	width, height = max(width, 0), max(height, 0)
+	if width != m.width {
+		m.flow.placed = false
+	}
+	m.width, m.height = width, height
+}
 
 // SetFocused also puts out every key, because releases do not arrive without focus.
 func (m *Model) SetFocused(focused bool) {
@@ -99,6 +112,10 @@ func (m *Model) Frame(e *engine.Engine, now time.Time) ui.Frame {
 		m.updateFlow(s)
 	}
 	p := m.plan(s)
+	if m.o.LineMode == "wrap" && s.count > 0 {
+		s.lines, s.row = m.visibleLines(s, p.lines)
+		m.placeLines(s)
+	}
 	hidden := func(option string) bool { return option == "hide" && s.started }
 	if p.header >= 0 && !s.started {
 		m.drawHeader(s, p.header)
@@ -107,11 +124,11 @@ func (m *Model) Frame(e *engine.Engine, now time.Time) ui.Frame {
 		m.drawBar(s, p.bar)
 	}
 	m.drawStatus(s, p.status)
-	x, y := s.left, p.words
+	x, y := s.wordsX, p.words
 	if m.o.LineMode != "wrap" {
 		x, y = m.drawTape(s, p.words)
 	} else if s.count > 0 {
-		x, y = m.drawWrapped(s, p.words, p.lines)
+		x, y = m.drawWrapped(s, p.words)
 	}
 	if p.keymap >= 0 {
 		m.drawKeymap(s, p.keymap)
@@ -133,7 +150,8 @@ func (m *Model) newScene(e *engine.Engine, now time.Time) *scene {
 	s.dimmed = !m.focused && m.o.FocusWarning
 	s.textW = min(m.o.MaxWidth, s.w-2*sideMargin)
 	s.left = (s.w - s.textW) / 2
-	s.middle = s.left + s.textW/2
+	s.wordsX = s.left
+	s.middle = s.w / 2
 	if m.o.TypoDisplay == "below" {
 		s.rowsPer = 2
 	}

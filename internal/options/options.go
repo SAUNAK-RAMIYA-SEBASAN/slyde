@@ -33,6 +33,7 @@ type Options struct {
 	Hints        string `json:"hints"`
 	TypoDisplay  string `json:"typo_display"`
 	HideExtra    bool   `json:"hide_extra"`
+	Colour       string `json:"colour"`
 	Colourful    bool   `json:"colourful"`
 	FlipColours  bool   `json:"flip_colours"`
 	FocusWarning bool   `json:"focus_warning"`
@@ -67,6 +68,7 @@ func Default() Options {
 		Bar:          "hide",
 		Hints:        "hide",
 		TypoDisplay:  "off",
+		Colour:       "cyan",
 		FocusWarning: true,
 		Keymap:       "react",
 		KeymapStyle:  "staggered",
@@ -126,6 +128,8 @@ func (o *Options) field(id string) any {
 		return &o.TypoDisplay
 	case "hide_extra":
 		return &o.HideExtra
+	case "colour":
+		return &o.Colour
 	case "colourful":
 		return &o.Colourful
 	case "flip_colours":

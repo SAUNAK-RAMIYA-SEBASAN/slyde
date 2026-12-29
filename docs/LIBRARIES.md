@@ -29,7 +29,9 @@ Import from `charm.land/...`. The `github.com/charmbracelet/...` paths for the m
 - Key presses are `tea.KeyPressMsg`. `tea.KeyMsg` is an interface that also matches releases, so matching it counts keys twice.
 - Typed characters are in `msg.Key().Text`. Space is the string `"space"` in `msg.String()`.
 - `Key.IsRepeat` and `tea.KeyReleaseMsg` only arrive with the kitty keyboard protocol or the Windows console API. Never depend on them.
-- Seen on the user's machine (WezTerm, Herdr 0.9.5, Windows): releases arrive for ordinary keys. `IsRepeat` was never set, even for held keys. Releases never came for Enter, Backspace and Ctrl+Backspace, but always came for letters. A held key repeats after about 510 ms, then every 32 ms. `ctrl+backspace` arrives correctly.
+- WezTerm on its own (20240203, Windows) sends **neither releases nor repeats**: a held key is a row of ordinary presses, about 33 ms apart after 500 ms. Checked on 2026-12-29 by sending key messages to a WezTerm window.
+- Bubble Tea only hears about a new size on Windows from a console event, and drawing follows that number. `tea.WindowSizeMsg` sent with `Program.Send` also resizes the drawing.
+- Inside Herdr 0.9.5 (in WezTerm, Windows): releases arrive for ordinary keys. `IsRepeat` was never set, even for held keys. Releases never came for Enter, Backspace and Ctrl+Backspace, but always came for letters. A held key repeats after about 510 ms, then every 32 ms. `ctrl+backspace` arrives correctly.
 - Mouse messages are `MouseClickMsg`, `MouseReleaseMsg`, `MouseWheelMsg` and `MouseMotionMsg`. Positions start at 0.
 - Paste arrives as `tea.PasteMsg`, focus as `tea.FocusMsg` and `tea.BlurMsg`.
 - `tea.Tick` fires once. Return it again to repeat.

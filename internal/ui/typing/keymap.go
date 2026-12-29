@@ -96,6 +96,9 @@ func (m *Model) drawKeymap(s *scene, y int) {
 	}
 	rows := keymapRows[m.o.KeymapLayout]
 	width := len(rows[0]) * pitch
+	if pitch < 3 {
+		width-- // the last key has no gap after it
+	}
 	left := (s.w - width) / 2
 	for i, row := range rows {
 		x := left
@@ -158,7 +161,7 @@ func (m *Model) litStyles(s *scene) map[rune]style {
 		}
 	case "next":
 		if r, ok := m.nextKey(s); ok {
-			out[baseKey(r)] = stKeyDown
+			out[baseKey(r)] = stKeyNext
 		}
 	}
 	return out

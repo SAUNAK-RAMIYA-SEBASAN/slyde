@@ -29,9 +29,11 @@ func rowWidth(items []item) int {
 
 // drawRow draws the items from x on and records what can be clicked.
 func (m *Model) drawRow(s *scene, x, y int, items []item) {
-	for _, it := range items {
+	for i, it := range items {
 		end := m.c.text(x, y, it.text, it.st)
-		if it.action.Kind != ui.None {
+		if i > 0 && it.action.Kind != ui.None && it.action == items[i-1].action {
+			s.zones[len(s.zones)-1].W += end - x // an icon and its word are one link
+		} else if it.action.Kind != ui.None {
 			s.zones = append(s.zones, ui.Zone{X: x, Y: y, W: end - x, H: 1, Action: it.action})
 		}
 		x = end
@@ -52,17 +54,22 @@ func (m *Model) drawCentred(s *scene, y int, versions ...[]item) {
 func (m *Model) drawHeader(s *scene, y int) {
 	const margin = 2
 	icons := m.t.Icons
-	links := func(settings, gap, help string) []item {
-		return []item{
-			{settings, stSub, ui.Action{Kind: ui.Open, ID: "settings"}},
-			{text: gap},
-			{help, stSub, ui.Action{Kind: ui.Open, ID: "help"}},
+	link := func(icon string, st style, id string) []item {
+		open := ui.Action{Kind: ui.Open, ID: id}
+		if icon == "" {
+			return []item{{id, stSub, open}}
 		}
+		return []item{{icon + " ", st, open}, {id, stSub, open}}
 	}
+	settings, help := link(icons.Settings, stCool, "settings"), link(icons.Help, stSpecial, "help")
 	name := icons.Logo + " slyde"
-	right := links(icons.Settings+" settings", "   ", icons.Help+" help")
-	if textWidth(name)+rowWidth(right)+2*margin+2 > s.w {
-		name, right = "slyde", links("settings", "  ", "help")
+	right := joinItems("   ", link(icons.Bests, stAccent, "bests"), settings, help)
+	fits := func() bool { return textWidth(name)+rowWidth(right)+2*margin+2 <= s.w }
+	if !fits() {
+		right = joinItems("   ", settings, help)
+	}
+	if !fits() {
+		name, right = "slyde", joinItems("  ", link("", stNone, "settings"), link("", stNone, "help"))
 	}
 	m.c.text(margin, y, name, stMain)
 	m.drawRow(s, s.w-margin-rowWidth(right), y, right)
@@ -214,6 +221,7 @@ func (m *Model) drawCounter(s *scene, y int) {
 	const gap = 3
 	live := s.e.Live(s.now)
 	extra := m.liveNumbers(live)
+	extraW := rowWidth(extra)
 
 	left, whole := live.Remaining.Seconds(), (live.Elapsed + live.Remaining).Seconds()
 	// Rounded up, so it shows 1 until the time is really over.
@@ -231,18 +239,20 @@ func (m *Model) drawCounter(s *scene, y int) {
 		width = len(longest)
 	case "bar":
 		width = s.textW
-		if extra != "" {
-			width -= len(extra) + gap
+		if extraW > 0 {
+			width -= extraW + gap
 		}
 	}
-	x, all := s.left, width
-	if extra != "" {
+	x, all := s.wordsX, width
+	if extraW > 0 {
 		if width > 0 {
 			all += gap
 		}
-		all += len(extra)
+		all += extraW
 	}
-	if m.o.LineMode != "wrap" && m.o.Counter != "bar" {
+	if m.o.Counter == "bar" {
+		x = (s.w - all) / 2
+	} else if m.o.LineMode != "wrap" {
 		x = s.middle // above the caret
 	}
 	x = max(min(x, s.w-sideMargin-all), 0)
@@ -258,24 +268,24 @@ func (m *Model) drawCounter(s *scene, y int) {
 		m.c.text(x, y, strings.Repeat("━", full), stMain)
 		m.c.text(x+full, y, strings.Repeat("─", width-full), stSub)
 	}
-	m.c.text(x+all-len(extra), y, extra, stMain)
+	m.drawRow(s, x+all-extraW, y, extra)
 }
 
 // liveNumbers is the speed and accuracy, always the same length for the same options.
-func (m *Model) liveNumbers(live engine.Live) string {
+func (m *Model) liveNumbers(live engine.Live) []item {
 	if m.o.Blind {
-		return "" // both drop on a mistake, which would give it away
+		return nil // both drop on a mistake, which would give it away
 	}
-	var parts []string
+	var parts [][]item
 	if m.o.LiveWPM {
 		speed := strings.Repeat(" ", len("999 wpm"))
 		if live.Elapsed >= time.Second { // before that it jumps wildly
 			speed = fmt.Sprintf("%3.0f wpm", min(live.WPM, 999))
 		}
-		parts = append(parts, speed)
+		parts = append(parts, []item{{text: speed, st: stMain}})
 	}
 	if m.o.LiveAcc {
-		parts = append(parts, fmt.Sprintf("%3.0f%%", math.Floor(live.Accuracy)))
+		parts = append(parts, []item{{text: fmt.Sprintf("%3.0f%%", math.Floor(live.Accuracy)), st: stGood}})
 	}
-	return strings.Join(parts, "   ")
+	return joinItems("   ", parts...)
 }

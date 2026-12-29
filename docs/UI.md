@@ -12,13 +12,18 @@ Only the terminal's own colours, so slyde matches any colour scheme.
 | `Text` | default text colour | words already typed right |
 | `Sub` | bright black | words not typed yet, labels, hints |
 | `Main` | cyan | highlight, numbers, selected options |
-| `Accent` | yellow | personal best, key names |
+| `Accent` | yellow | key names, notices, the time on the results page |
+| `Good` | green | accuracy, a new personal best |
+| `Cool` | blue | raw speed |
+| `Special` | magenta | consistency |
 | `Error` | red | wrong letters |
 | `ErrorExtra` | red, faint | extra letters |
 | `Key` | bright black | a resting key on the keymap |
-| `KeyDown` | cyan, reversed | a lit key |
+| `KeyDown` | green, reversed | a lit key that was right |
+| `KeyNext` | cyan, reversed | the next key to press |
 | `KeyWrong` | red, reversed | a lit key that was wrong |
 
+- The `colour` setting picks another main colour: blue, magenta, green or yellow. The style that normally has that colour then gets cyan, so two styles never look the same.
 - Never set a background colour, apart from reversed keys. The terminal's own background shows through.
 - The cursor keeps the terminal's cursor colour.
 - Without colour support, wrong letters are underlined and the selected item is bold, so nothing depends on colour alone.
@@ -28,7 +33,7 @@ Only the terminal's own colours, so slyde matches any colour scheme.
 ## Typing screen, before you start
 
 ```
-  slyde                                                        settings  help
+  slyde                                                        ★ bests  * settings  ? help
 
             @ punctuation  # numbers  |  time  words  |  15  30  60  120  custom
 
@@ -66,7 +71,7 @@ The counter replaces the status line: seconds left, or `4/10` in words mode.
                                      |play work during on change hand
 ```
 
-The caret stays in the middle and the text moves past it. Both ends dim.
+The caret stays in the middle and the text moves past it. The last whole word on each side is dim, and a word that does not fit is not shown.
 
 ## Results
 
@@ -88,8 +93,23 @@ The caret stays in the middle and the text moves past it. Both ends dim.
 ```
 
 - WPM and accuracy are drawn as large three-row digits when the window is at least 80 x 24. Otherwise they are plain text.
-- The WPM line uses `Main`, raw uses `Sub`, and errors are red marks.
+- The WPM line uses `Main`, raw uses `Cool`, and errors are red marks.
+- The details are spread evenly over the width of the graph above them.
 - An invalid test replaces the best line with the reason, in red.
+
+## Personal bests
+
+```
+                              personal bests
+
+  test                    wpm    raw    accuracy    consistency    date
+  time 15                 104    110         97%            82%    2026-12-20
+  time 30 punctuation      92     99         98%            80%    2026-12-28
+
+  words 50                101    104         96%            85%    2026-12-27
+
+                                 esc back
+```
 
 ## Command palette
 

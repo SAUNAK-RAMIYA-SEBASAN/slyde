@@ -254,12 +254,18 @@ func (p *palette) firstLevel() []item {
 	command := func(title, help, words string, a ui.Action) item {
 		return item{title: title, help: help, search: title + " " + words, action: a}
 	}
+	// A command that also has a key shows it where the others show their value.
+	withKey := func(key string, it item) item {
+		it.value = key
+		return it
+	}
 	items := []item{
 		command("restart test", "start again with new words", "next new", ui.Action{Kind: ui.Restart}),
 		command("single line look", "one moving line, word highlight, stop on letter", "tape", ui.Action{Kind: ui.Look, ID: "single"}),
 		command("default look", "wrapped lines, letter highlight, no stopping", "normal", ui.Action{Kind: ui.Look, ID: "default"}),
-		command("settings", "every option on a few pages", "options preferences", ui.Action{Kind: ui.Open, ID: "settings"}),
-		command("help", "keys, commands and files", "about credits", ui.Action{Kind: ui.Open, ID: "help"}),
+		withKey("ctrl+t", command("personal bests", "your best result for every test", "records scores", ui.Action{Kind: ui.Open, ID: "bests"})),
+		withKey("ctrl+s", command("settings", "every option on a few pages", "options preferences", ui.Action{Kind: ui.Open, ID: "settings"})),
+		withKey("ctrl+g", command("help", "keys, commands and files", "about credits", ui.Action{Kind: ui.Open, ID: "help"})),
 		command("quit slyde", "bye", "exit close", ui.Action{Kind: ui.Quit}),
 	}
 	for _, spec := range options.Specs() {

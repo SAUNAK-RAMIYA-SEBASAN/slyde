@@ -239,7 +239,7 @@ func TestOddBestsAreCopiedBeforeSaving(t *testing.T) {
 				t.Errorf("%s is %v, want %v", key, b.WPM, want)
 			}
 		}
-		if entries, _ := os.ReadDir(realDir); len(entries) != 2 {
+		if entries := listDir(realDir); len(entries) != 2 {
 			t.Errorf("left behind: %v", entries)
 		}
 	}
@@ -257,7 +257,7 @@ func TestOddBestsStayIfTheyCannotBeCopied(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, bestsName)); string(b) != oddBests {
 		t.Errorf("the user's file changed: %q", b)
 	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
+	if entries := listDir(dir); len(entries) != 2 {
 		t.Errorf("left behind: %v", entries)
 	}
 	if err := os.RemoveAll(inTheWay); err != nil {

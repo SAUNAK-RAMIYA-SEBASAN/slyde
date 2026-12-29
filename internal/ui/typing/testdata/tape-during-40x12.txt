@@ -3,7 +3,7 @@
                                         |
                                         |
                     29                  |
-         long few home very seem if go  |
+         long few home very seem if     |
                                         |
    q  w  e  r  t  y  u  i  o  p  [  ]   |
     a  s  d  f  g  h  j  k  l  ;  '     |
@@ -16,7 +16,7 @@ cursor 20,5
 ........................................|
 ........................................|
 ....................mm..................|
-.........tttt.ttt.mmmm.ssss.ssss.ss.ss..|
+.........tttt.ttt.mmmm.ssss.ssss.ss.....|
 ........................................|
 ...k..k..k..k..k..k..k..k.DDD.k..k..k...|
 ....k..k..k..k..k.DDD.k..k..k..k..k.....|

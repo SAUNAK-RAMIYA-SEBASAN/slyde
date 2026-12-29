@@ -38,6 +38,18 @@ func exists(dir, name string) bool {
 	return err == nil
 }
 
+// listDir returns the names in a folder without the lock file, which always stays.
+func listDir(dir string) []string {
+	var names []string
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if e.Name() != lockName {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
 func TestFolders(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("SLYDE_HOME", home)
@@ -89,7 +101,7 @@ func TestOptionsRoundTrip(t *testing.T) {
 	if got, err := open(t, dir).LoadOptions(); err != nil || got != want {
 		t.Fatalf("got %+v, %v", got, err)
 	}
-	entries, _ := os.ReadDir(dir)
+	entries := listDir(dir)
 	if len(entries) != 1 {
 		t.Errorf("left behind: %v", entries)
 	}
@@ -110,7 +122,7 @@ func TestSettingsWithSomeBadValues(t *testing.T) {
 		bad  string
 	}{
 		"missing fields": {`{"version":1,"volume":7}`, ""},
-		"unknown field":  {`{"version":1,"volume":7,"colour":"red"}`, ""},
+		"unknown field":  {`{"version":1,"volume":7,"from_newer":"red"}`, ""},
 		"no version":     {`{"volume":7}`, ""},
 		"not allowed":    {`{"version":1,"volume":7,"time":-5,"mode":"zen"}`, ": mode, time"},
 		"wrong type":     {`{"version":1,"time":"soon","volume":7}`, ": time"},
@@ -246,7 +258,7 @@ func TestFailedSavesStayInMemory(t *testing.T) {
 	if b, _ := s.Best("time-30"); b.WPM != 50 {
 		t.Error("the best was lost")
 	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
+	if entries := listDir(dir); len(entries) != 2 {
 		t.Errorf("left behind: %v", entries)
 	}
 
